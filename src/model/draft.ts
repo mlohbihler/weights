@@ -33,6 +33,8 @@ export interface WeightExerciseDraft {
   name: string;
   type: 'weights';
   unit: Unit;
+  /** True once the user picks the unit themselves; stops applyLastUse from changing it. */
+  unitChosen?: boolean;
   sets: SetDraft[];
 }
 

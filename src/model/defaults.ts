@@ -2,10 +2,34 @@ import type { WeightExerciseDraft } from './draft';
 import { parseAmount } from './parse';
 import type { Unit } from './types';
 
-/** The heaviest weight used for an exercise in the last workout that had it. */
-export interface LastWeights {
-  maxWeight: number;
+/** How an exercise was done the last time it was used (see findLastUse). */
+export interface LastUse {
+  /** The unit it was logged in. */
   unit: Unit;
+  /** The heaviest weight used, in that unit. */
+  maxWeight: number;
+}
+
+/**
+ * Sets the exercise's unit to the one from its last use (or `fallback`, the settings
+ * default, if it has never been used). Called when the exercise is named. Leaves the
+ * unit alone once the user has chosen it, or once sets exist, since changing the unit
+ * then would change the meaning of weights already entered. Returns the same object
+ * when nothing changes.
+ */
+export function applyLastUse(
+  exercise: WeightExerciseDraft,
+  last: LastUse | undefined,
+  fallback: Unit,
+): WeightExerciseDraft {
+  if (exercise.unitChosen || exercise.sets.length > 0) return exercise;
+  const unit = last?.unit ?? fallback;
+  return unit === exercise.unit ? exercise : { ...exercise, unit };
+}
+
+/** The user picked a unit: apply it and stop defaults from overriding it. */
+export function chooseUnit(exercise: WeightExerciseDraft, unit: Unit): WeightExerciseDraft {
+  return { ...exercise, unit, unitChosen: true };
 }
 
 /**
@@ -13,10 +37,10 @@ export interface LastWeights {
  * - Later sets: the lowest weight in the previous set (the last drop, for a drop set).
  *   If the previous set has no valid weight, earlier sets are tried.
  * - First set, or no earlier set has a weight: the heaviest weight from the last
- *   workout with this exercise (`last`, looked up by findLastWeights), if its unit matches.
+ *   workout with this exercise (`last`, from findLastUse), if the unit matches (it won't if the user switched units).
  * - Otherwise empty.
  */
-export function defaultSetWeight(exercise: WeightExerciseDraft, last?: LastWeights): string {
+export function defaultSetWeight(exercise: WeightExerciseDraft, last?: LastUse): string {
   for (let i = exercise.sets.length - 1; i >= 0; i--) {
     const weights = (exercise.sets[i]?.segments ?? [])
       .map((s) => parseAmount(s.weight))

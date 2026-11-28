@@ -1,5 +1,5 @@
-import type { LastWeights } from '../model/defaults';
-import type { Workout, WorkoutData } from '../model/types';
+import type { LastUse } from '../model/defaults';
+import type { WeightExercise, Workout, WorkoutData } from '../model/types';
 import { nameKey } from '../model/validate';
 import { applyNameChanges } from './names';
 import type { Db, WorkoutOrderKey } from './schema';
@@ -82,39 +82,39 @@ export async function deleteWorkout(db: Db, id: string): Promise<boolean> {
 }
 
 /**
- * The heaviest weight for an exercise in the most recent workout before `before` that
- * has at least one set of it (exercises are matched by name, case-insensitively; cardio
- * exercises with the same name are ignored). Walks back through the history newest
- * first and stops at the first match, so it usually reads only a handful of workouts.
- * The editor calls it when an exercise is named, not per set.
+ * How an exercise was done in the most recent workout before `before` that has at least
+ * one set of it: its unit, and the heaviest weight in that unit. Exercises are matched by
+ * name, case-insensitively; cardio exercises with the same name are ignored. If the
+ * exercise appears more than once in that workout, the last appearance decides the unit.
+ * Walks back through the history newest first and stops at the first match, so it
+ * usually reads only a handful of workouts. The editor calls it once when an exercise
+ * is named.
  */
-export async function findLastWeights(
+export async function findLastUse(
   db: Db,
   name: string,
   before: WorkoutOrderKey,
-): Promise<LastWeights | undefined> {
+): Promise<LastUse | undefined> {
   const key = nameKey(name);
   const tx = db.transaction('workouts');
   let cursor = await tx.store
     .index('order')
     .openCursor(IDBKeyRange.upperBound(before, true), 'prev');
-  let found: LastWeights | undefined;
+  let found: LastUse | undefined;
   while (cursor && !found) {
-    let max = -Infinity;
-    let unit: LastWeights['unit'] | undefined;
-    for (const e of cursor.value.exercises) {
-      if (e.type !== 'weights' || nameKey(e.name) !== key) continue;
-      for (const set of e.sets) {
-        for (const seg of set.segments) {
-          if (seg.weight > max) {
-            max = seg.weight;
-            unit = e.unit;
-          }
-        }
-      }
+    const uses = cursor.value.exercises.filter(
+      (e): e is WeightExercise =>
+        e.type === 'weights' && nameKey(e.name) === key && e.sets.length > 0,
+    );
+    const unit = uses[uses.length - 1]?.unit;
+    if (unit) {
+      const weights = uses
+        .filter((e) => e.unit === unit)
+        .flatMap((e) => e.sets.flatMap((set) => set.segments.map((seg) => seg.weight)));
+      found = { unit, maxWeight: Math.max(...weights) };
+    } else {
+      cursor = await cursor.continue();
     }
-    if (unit) found = { maxWeight: max, unit };
-    else cursor = await cursor.continue();
   }
   await tx.done;
   return found;

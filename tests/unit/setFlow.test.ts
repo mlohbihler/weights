@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SetDraft, WeightExerciseDraft } from '../../src/model/draft';
 import { recordSetEntry, startSet } from '../../src/model/draft';
-import { defaultSetWeight } from '../../src/model/defaults';
+import { applyLastUse, chooseUnit, defaultSetWeight } from '../../src/model/defaults';
 import { formatMs, setTimings } from '../../src/model/setTiming';
 
 describe('set flow', () => {
@@ -58,6 +58,40 @@ describe('defaultSetWeight', () => {
   it('skips back over sets with no valid weight, then falls back to history', () => {
     expect(defaultSetWeight(exercise([set('110'), set('')]), last)).toBe('110');
     expect(defaultSetWeight(exercise([set(''), set('x')]), last)).toBe('120');
+  });
+});
+
+describe('applyLastUse (unit default)', () => {
+  const fresh = (): WeightExerciseDraft => ({
+    id: 'e',
+    name: 'Squat',
+    type: 'weights',
+    unit: 'kg',
+    sets: [],
+  });
+  const lastLb = { unit: 'lb' as const, maxWeight: 225 };
+
+  it('uses the unit from the last use', () => {
+    expect(applyLastUse(fresh(), lastLb, 'kg').unit).toBe('lb');
+  });
+
+  it('falls back to the settings default when never used', () => {
+    expect(applyLastUse(fresh(), undefined, 'lb').unit).toBe('lb');
+  });
+
+  it('returns the same object when nothing changes', () => {
+    const e = fresh();
+    expect(applyLastUse(e, { unit: 'kg', maxWeight: 1 }, 'lb')).toBe(e);
+  });
+
+  it('never overrides a unit the user chose', () => {
+    const chosen = chooseUnit(fresh(), 'kg');
+    expect(applyLastUse(chosen, lastLb, 'kg')).toBe(chosen);
+  });
+
+  it('leaves the unit alone once sets exist', () => {
+    const e = { ...fresh(), sets: [startSet(0, '100')] };
+    expect(applyLastUse(e, lastLb, 'kg')).toBe(e);
   });
 });
 

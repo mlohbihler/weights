@@ -103,7 +103,7 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
    - Name combo box, a weights/cardio toggle, and a unit select (kg/lb, or level).
    - Weights: numbered set rows. Each row lists its segments as `[reps] at [weight]` chips, with **+ drop** to add a segment.
      - A new exercise has no sets. The **Start set** button (big, at the foot of the exercise card) adds a row and records its start time, so you press it as you begin lifting.
-     - **Weight default** (`defaultSetWeight`): the new row's weight is pre-filled. For the first set of an exercise it's the heaviest weight from the last earlier workout that had this exercise (`findLastWeights`, looked up once when the exercise is named; skipped if that workout used the other unit). For later sets it's the lowest weight in the previous set, i.e. the last drop. Reps start empty, with the previous set's reps as a placeholder.
+     - **Weight default** (`defaultSetWeight`): the new row's weight is pre-filled. For the first set of an exercise it's the heaviest weight from the last earlier workout that had this exercise (`findLastUse`, looked up once when the exercise is named; skipped if that workout used the other unit). For later sets it's the lowest weight in the previous set, i.e. the last drop. Reps start empty, with the previous set's reps as a placeholder.
      - Typing reps (or changing the weight) records the set's end time.
      - **Details:** the times are hidden by default. A small ⓘ toggle on each set row shows its details: start and end times (`HH:mm:ss`), set duration (start → end), and rest (previous set's end → this start), for example "Started 18:42:10 · Entered 18:42:51 · Set 0:41 · Rest 1:45". Read-only in v1.
      - Rest is measured within an exercise; the first set of an exercise shows no rest.
@@ -114,9 +114,9 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
      - The window is worked out from the stored `endedAt`, so it survives a reload or the app being closed. A timer hides Resume when the window runs out.
      - After the window, the end time shows as a normal time field. It can be corrected by hand but not un-ended.
      - Ending doesn't lock the workout: exercises can still be edited afterwards.
-3. **Settings** (`#/settings`, small): default unit for new weight exercises. (JSON export/import is deferred to a later version.)
+3. **Settings** (`#/settings`, small): default unit for exercises that have never been used. (JSON export/import is deferred to a later version.)
 
-**Combo box:** a small custom accessible combobox (ARIA 1.2 pattern) that filters previous names by substring, sorts them by recency, and accepts any new text. Picking a known name pre-fills its last type and unit. (A native `<datalist>` is the fallback if this turns out not to be worth the effort; it's less consistent on iOS.)
+**Combo box:** a small custom accessible combobox (ARIA 1.2 pattern) that filters previous names by substring, sorts them by recency, and accepts any new text. Picking a known name pre-fills its last type. **Unit default** (`applyLastUse`): a weights exercise takes the unit from its last use (the most recent earlier workout with sets of it, via `findLastUse`), or the settings default if it has never been used. It stops applying once the user picks a unit or the exercise has sets. (A native `<datalist>` is the fallback if this turns out not to be worth the effort; it's less consistent on iOS.)
 
 **Deletion:**
 
@@ -199,7 +199,7 @@ Milestones 1–4 give a usable weights log. Cardio, the combo box and the PWA la
 6. **UI framework:** Preact with signals. No component library; the combo box is written in-house.
 7. **Set timing:** **Start set** records each set's start; the first reps/weight entry records its end. Shown only under a set's details, and used for set duration and rest times. Cardio intervals have no timestamps.
 8. **Deleting workouts:** needs confirmation and is permanent; workouts are expected to pile up over years, so the history is paged.
-9. **Weight defaults:** first set = heaviest weight from the last workout with the exercise; later sets = lowest weight of the previous set.
+9. **Weight defaults:** first set = heaviest weight from the last workout with the exercise; later sets = lowest weight of the previous set. The unit defaults to the one used last time.
 
 ## 10. Later
 
