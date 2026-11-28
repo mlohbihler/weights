@@ -582,3 +582,52 @@ select:focus {
   margin-top: 0.4rem;
   font-variant-numeric: tabular-nums;
 }
+
+/* Combo box */
+.combobox {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.combobox .exercise-name {
+  width: 100%;
+}
+.combobox-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  z-index: 5;
+  max-height: 18rem;
+  margin: 0;
+  padding: 0.3rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  list-style: none;
+}
+.combobox-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0 0.7rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.combobox-list li:hover,
+.combobox-list li.active {
+  background: var(--bg);
+}
+.combobox-list mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+}
+.option-meta {
+  color: var(--muted);
+  font-size: 0.8rem;
+}

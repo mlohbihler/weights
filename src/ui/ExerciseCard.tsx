@@ -18,8 +18,10 @@ import { formatMs, setTimings, type SetTiming } from '../model/setTiming';
 import { clockTime } from '../model/time';
 import type { Unit } from '../model/types';
 import { nameKey } from '../model/validate';
+import type { ExerciseName } from '../model/types';
 import type { Editor } from '../state/editor';
 import { DEFAULT_UNIT } from '../state/settings';
+import { Combobox } from './Combobox';
 import { showToast } from './toastStore';
 import { TypeToggle } from './TypeToggle';
 
@@ -29,9 +31,15 @@ const LOOKUP_DELAY_MS = 400;
 interface Props {
   editor: Editor;
   exercise: WeightExerciseDraft;
+  /** Known exercise names for the name combo box, most recent first. */
+  names: readonly ExerciseName[];
+  /** Refreshes `names` when the suggestions open. */
+  onNamesOpen: () => void;
+  /** A known name was picked from the suggestions. */
+  onPickName: (name: ExerciseName) => void;
 }
 
-export function ExerciseCard({ editor, exercise: ex }: Props) {
+export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickName }: Props) {
   const { id: workoutId, date, startTime } = editor.draft.value;
   const [last, setLast] = useState<LastUse | undefined>(undefined);
   const key = nameKey(ex.name);
@@ -74,19 +82,17 @@ export function ExerciseCard({ editor, exercise: ex }: Props) {
   return (
     <section class="exercise-card" aria-label={ex.name || 'New exercise'}>
       <div class="exercise-head">
-        <input
-          class="exercise-name"
-          type="text"
-          value={ex.name}
+        <Combobox
+          class="name-field"
+          label="Exercise name"
           placeholder="Exercise name"
-          aria-label="Exercise name"
-          list="exercise-names"
-          autocomplete="off"
-          enterKeyHint="done"
-          onInput={(e) => {
-            const name = e.currentTarget.value;
-            editor.update((d) => mapWeightExercise(d, ex.id, (x) => ({ ...x, name })));
-          }}
+          value={ex.name}
+          names={names}
+          onOpen={onNamesOpen}
+          onInput={(name) =>
+            editor.update((d) => mapWeightExercise(d, ex.id, (x) => ({ ...x, name })))
+          }
+          onPick={onPickName}
         />
         <select
           class="unit-select"

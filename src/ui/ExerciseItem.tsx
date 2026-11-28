@@ -14,8 +14,10 @@ const TYPE_DELAY_MS = 400;
 interface Props {
   editor: Editor;
   exercise: ExerciseDraft;
-  /** Known exercise names (the name cache), for the type default. */
+  /** Known exercise names (the name cache), most recent first. */
   names: ExerciseName[];
+  /** Reloads `names` (called when a name field's suggestions open). */
+  reloadNames: () => void;
 }
 
 /**
@@ -23,7 +25,7 @@ interface Props {
  * exercise takes that exercise's type, as long as nothing has been entered yet and the
  * user hasn't picked the type themselves.
  */
-export function ExerciseItem({ editor, exercise, names }: Props) {
+export function ExerciseItem({ editor, exercise, names, reloadNames }: Props) {
   const key = nameKey(exercise.name);
   const known = key ? names.find((n) => n.key === key) : undefined;
 
@@ -52,12 +54,21 @@ export function ExerciseItem({ editor, exercise, names }: Props) {
     return () => clearTimeout(timer);
   }, [known, exercise.type, exercise.typeChosen, exercise.id, editor]);
 
+  // Picking a suggestion applies its type straight away (typing waits TYPE_DELAY_MS).
+  const onPickName = (picked: ExerciseName) => {
+    if (exercise.typeChosen || picked.type === exercise.type) return;
+    editor.update((d) =>
+      mapExercise(d, exercise.id, (e) => changeType(e, picked.type, DEFAULT_UNIT, false)),
+    );
+  };
+  const cardProps = { editor, names, onNamesOpen: reloadNames, onPickName };
+
   return (
     <div data-exercise-id={exercise.id}>
       {exercise.type === 'weights' ? (
-        <ExerciseCard editor={editor} exercise={exercise} />
+        <ExerciseCard {...cardProps} exercise={exercise} />
       ) : (
-        <CardioCard editor={editor} exercise={exercise} />
+        <CardioCard {...cardProps} exercise={exercise} />
       )}
     </div>
   );

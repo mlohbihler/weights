@@ -116,7 +116,7 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
      - Ending doesn't lock the workout: exercises can still be edited afterwards.
 3. **Settings** (`#/settings`, small): default unit for exercises that have never been used. (JSON export/import is deferred to a later version.)
 
-**Combo box:** a small custom accessible combobox (ARIA 1.2 pattern) that filters previous names by substring, sorts them by recency, and accepts any new text. Picking a known name pre-fills its last type. **Unit default** (`applyLastUse`): a weights exercise takes the unit from its last use (the most recent earlier workout with sets of it, via `findLastUse`), or the settings default if it has never been used. It stops applying once the user picks a unit or the exercise has sets. (A native `<datalist>` is the fallback if this turns out not to be worth the effort; it's less consistent on iOS.)
+**Combo box:** a small custom accessible combobox (ARIA 1.2 pattern) that filters previous names by substring, sorts them by recency, and accepts any new text. Picking a known name pre-fills its last type. **Unit default** (`applyLastUse`): a weights exercise takes the unit from its last use (the most recent earlier workout with sets of it, via `findLastUse`), or the settings default if it has never been used. It stops applying once the user picks a unit or the exercise has sets. Suggestions refresh each time the list opens, so names saved earlier in the same workout appear.
 
 **Deletion:**
 
@@ -170,7 +170,7 @@ weights/
       WorkoutPage.tsx  # workout header + ⋯ menu (Delete…); body becomes the editor in M4
       Editor.tsx
       ExerciseCard.tsx
-      Combobox.tsx
+      Combobox.tsx     # name field + suggestions (filterNames.ts in model/)
       Toast.tsx        # undo + update banner (store in toastStore.ts)
       ConfirmDialog.tsx # <dialog>-based confirm for deleting a workout
       Settings.tsx
@@ -192,7 +192,7 @@ weights/
 3. **History screen:** paged list with infinite scroll, empty state, new workout, delete with confirmation. ✅ Done; `#/workout/new` and the workout body are placeholders until milestone 4.
 4. **Editor (weights):** exercise cards, sets and segments, autosave pipeline, saved indicator, End/Resume with the 10-minute window (unit-test the window logic with an injected clock). ✅ Done. Interim until later milestones: exercise names use a native `<datalist>` (custom combo box in M6), cardio exercises show read-only (M5), and the default unit for never-used exercises is fixed at kg (setting in M8).
 5. **Editor (cardio):** intervals, duration parsing, type toggle. ✅ Done. Weights/Cardio toggle shows only while nothing is entered; a known name sets the type unless the user picked it. Durations accept `90`, `1:30` or `1.30` (phone keypads lack `:`) and display as `m:ss`.
-6. **Combo box:** filtering, recency sort, pre-filling defaults.
+6. **Combo box:** filtering, recency sort, pre-filling defaults. ✅ Done. Opens on focus with the most recent names; prefix matches first, then names containing the text; match highlighted; each option shows its unit or "cardio". Picking applies the type at once and closes the keyboard.
 7. **PWA:** manifest, icons, service worker, update banner. _Done when:_ an installed app works in airplane mode and picks up a new deploy.
 8. **Polish:** styling, dark mode, accessibility pass, settings screen.
 9. **E2E:** Playwright tests for create → reload → data still there, deleting a workout (cancel and confirm), row delete/undo, and offline load.

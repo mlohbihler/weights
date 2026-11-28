@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
 import { listNames } from '../db/names';
 import { deleteWorkout } from '../db/workouts';
@@ -28,9 +28,10 @@ export function Editor({ editor }: { editor: EditorStore }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
-  useEffect(() => {
+  const reloadNames = useCallback(() => {
     void getDb().then(listNames).then(setNames);
   }, []);
+  useEffect(reloadNames, [reloadNames]);
 
   async function confirmDelete() {
     setConfirming(false);
@@ -113,14 +114,14 @@ export function Editor({ editor }: { editor: EditorStore }) {
         </label>
       </div>
 
-      <datalist id="exercise-names">
-        {names.map((n) => (
-          <option key={n.key} value={n.name} />
-        ))}
-      </datalist>
-
       {d.exercises.map((e) => (
-        <ExerciseItem key={e.id} editor={editor} exercise={e} names={names} />
+        <ExerciseItem
+          key={e.id}
+          editor={editor}
+          exercise={e}
+          names={names}
+          reloadNames={reloadNames}
+        />
       ))}
 
       <button

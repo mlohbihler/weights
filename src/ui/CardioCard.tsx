@@ -7,16 +7,24 @@ import {
   removeInterval,
 } from '../model/edit';
 import { formatDuration, parseAmount, parseDuration } from '../model/parse';
+import type { ExerciseName } from '../model/types';
 import type { Editor } from '../state/editor';
+import { Combobox } from './Combobox';
 import { showToast } from './toastStore';
 import { TypeToggle } from './TypeToggle';
 
 interface Props {
   editor: Editor;
   exercise: CardioExerciseDraft;
+  /** Known exercise names for the name combo box, most recent first. */
+  names: readonly ExerciseName[];
+  /** Refreshes `names` when the suggestions open. */
+  onNamesOpen: () => void;
+  /** A known name was picked from the suggestions. */
+  onPickName: (name: ExerciseName) => void;
 }
 
-export function CardioCard({ editor, exercise: ex }: Props) {
+export function CardioCard({ editor, exercise: ex, names, onNamesOpen, onPickName }: Props) {
   const total = ex.intervals.reduce((sum, i) => sum + (parseDuration(i.duration) ?? 0), 0);
 
   function remove() {
@@ -40,19 +48,17 @@ export function CardioCard({ editor, exercise: ex }: Props) {
   return (
     <section class="exercise-card" aria-label={ex.name || 'New exercise'}>
       <div class="exercise-head">
-        <input
-          class="exercise-name"
-          type="text"
-          value={ex.name}
+        <Combobox
+          class="name-field"
+          label="Exercise name"
           placeholder="Exercise name"
-          aria-label="Exercise name"
-          list="exercise-names"
-          autocomplete="off"
-          enterKeyHint="done"
-          onInput={(e) => {
-            const name = e.currentTarget.value;
-            editor.update((d) => mapCardioExercise(d, ex.id, (x) => ({ ...x, name })));
-          }}
+          value={ex.name}
+          names={names}
+          onOpen={onNamesOpen}
+          onInput={(name) =>
+            editor.update((d) => mapCardioExercise(d, ex.id, (x) => ({ ...x, name })))
+          }
+          onPick={onPickName}
         />
         <span class="metric-label">level</span>
         <button
