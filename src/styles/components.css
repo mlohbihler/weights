@@ -421,11 +421,62 @@ select:focus {
   border-color: var(--border);
   border-style: dashed;
 }
+.set {
+  position: relative;
+  /* Long-press opens the set menu: no text selection or iOS callout on the row. */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.set input {
+  -webkit-user-select: text;
+  user-select: text;
+}
+.set.pressed {
+  background: var(--bg);
+}
 .set-number {
-  padding-top: 0.7rem;
+  align-self: start;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--muted);
+  font: inherit;
   font-weight: 650;
   text-align: center;
+  cursor: pointer;
+}
+.set-menu {
+  position: absolute;
+  top: 0.4rem;
+  left: 1.8rem;
+  z-index: 6;
+  display: grid;
+  min-width: 13rem;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
+}
+.set-menu button {
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.set-menu button.danger-text {
+  color: var(--danger);
+}
+.set-menu button:hover,
+.set-menu button:focus-visible {
+  background: var(--bg);
 }
 .set-body {
   display: grid;
@@ -710,4 +761,23 @@ select:focus {
 }
 .update-banner .icon-button {
   color: inherit;
+}
+
+/* Earlier sets: compact read-only line */
+.set-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+}
+.summary-text {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.summary-text .at,
+.summary-text .unit,
+.drop-mark {
+  color: var(--muted);
+  font-weight: 400;
 }

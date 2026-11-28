@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
 import { findLastUse } from '../db/workouts';
 import {
@@ -31,6 +32,7 @@ import { DEFAULT_UNIT, WEIGHT_STEP } from '../state/settings';
 import { Combobox } from './Combobox';
 import { Stepper } from './Stepper';
 import { showToast } from './toastStore';
+import { useLongPress } from './useLongPress';
 import { TypeToggle } from './TypeToggle';
 
 /** Wait this long after the name stops changing before looking up its last use. */
@@ -50,6 +52,8 @@ interface Props {
 export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickName }: Props) {
   const { id: workoutId, date, startTime } = editor.draft.value;
   const [last, setLast] = useState<LastUse | undefined>(undefined);
+  /** Earlier sets reopened for a correction (see SetRow's editable). */
+  const [reopened, setReopened] = useState<ReadonlySet<string>>(new Set());
   const key = nameKey(ex.name);
 
   // Look up how this exercise was done last time: sets the unit default and the
@@ -136,6 +140,16 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
               index={i}
               previous={ex.sets[i - 1]}
               timing={timings[i] ?? {}}
+              editable={i === ex.sets.length - 1 || reopened.has(set.id)}
+              isLast={i === ex.sets.length - 1}
+              onEdit={() => setReopened((r) => new Set(r).add(set.id))}
+              onDoneEditing={() =>
+                setReopened((r) => {
+                  const next = new Set(r);
+                  next.delete(set.id);
+                  return next;
+                })
+              }
             />
           ))}
         </ol>
@@ -144,9 +158,11 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
       <button
         type="button"
         class="button start-set"
-        onClick={() =>
-          editor.update((d) => addSet(d, ex.id, startSet(Date.now(), defaultSetWeight(ex, last))))
-        }
+        onClick={() => {
+          // Starting a set closes any earlier set reopened for a correction.
+          setReopened(new Set());
+          editor.update((d) => addSet(d, ex.id, startSet(Date.now(), defaultSetWeight(ex, last))));
+        }}
       >
         Start set {ex.sets.length + 1}
       </button>
@@ -161,10 +177,21 @@ interface SetRowProps {
   index: number;
   previous: SetDraft | undefined;
   timing: SetTiming;
+  /**
+   * Whether the set shows its editing controls: the latest set always does; earlier sets
+   * show a compact read-only line unless reopened with Edit set (long-press menu).
+   */
+  editable: boolean;
+  isLast: boolean;
+  onEdit: () => void;
+  onDoneEditing: () => void;
 }
 
-function SetRow({ editor, exercise: ex, set, index, previous, timing }: SetRowProps) {
+function SetRow(props: SetRowProps) {
+  const { editor, exercise: ex, set, index, previous, timing, editable, isLast } = props;
   const [showDetails, setShowDetails] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const longPress = useLongPress(() => setMenuOpen(true));
   const complete =
     set.endedAt !== undefined &&
     set.segments.every((g) => parseReps(g.reps) !== null && parseAmount(g.weight) !== null);
@@ -215,89 +242,115 @@ function SetRow({ editor, exercise: ex, set, index, previous, timing }: SetRowPr
 
   const stepSize = WEIGHT_STEP[ex.unit];
 
+  const label = `Set ${index + 1}`;
+
   return (
-    <li class={`set ${complete ? '' : 'incomplete'}`}>
-      <span class="set-number" aria-hidden="true">
+    <li class={`set ${complete ? '' : 'incomplete'} ${menuOpen ? 'pressed' : ''}`} {...longPress}>
+      <button
+        type="button"
+        class="set-number"
+        data-long-press
+        aria-label={`${label} options`}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        onClick={(e) => {
+          // Keyboard (Enter/Space) opens the menu; a tap only explains how.
+          if (e.detail === 0) setMenuOpen(true);
+          else showToast('Press and hold a set for more options');
+        }}
+      >
         {index + 1}
-      </span>
+      </button>
       <div class="set-body">
-        {set.segments.map((g, gi) => {
-          const what = `Set ${index + 1}${gi > 0 ? ` drop ${gi}` : ''}`;
-          const weightFallback = set.segments[gi - 1]?.weight ?? '';
-          const repsFallback = previous?.segments[gi]?.reps ?? '';
-          return (
-            <div class="segment" key={g.id}>
-              <Stepper
-                class="reps"
-                inputMode="numeric"
-                value={g.reps}
-                placeholder={repsFallback || 'reps'}
-                label={`${what} reps`}
-                lessLabel={`${what}: 1 rep less`}
-                moreLabel={`${what}: 1 rep more`}
-                onInput={(value) =>
-                  editor.update((d) =>
-                    editSegment(d, ex.id, set.id, g.id, 'reps', value, Date.now()),
-                  )
-                }
-                onStep={(dir) => stepRepsBy(g.id, repsFallback, dir)}
-              />
-              <span class="at">at</span>
-              <Stepper
-                class="weight"
-                inputMode="decimal"
-                value={g.weight}
-                placeholder={weightFallback || ex.unit}
-                label={`${what} weight in ${ex.unit}`}
-                lessLabel={`${what}: ${stepSize} ${ex.unit} less`}
-                moreLabel={`${what}: ${stepSize} ${ex.unit} more`}
-                onInput={(value) =>
-                  editor.update((d) =>
-                    editSegment(d, ex.id, set.id, g.id, 'weight', value, Date.now()),
-                  )
-                }
-                onStep={(dir) => stepWeightBy(g.id, weightFallback, dir * stepSize)}
-              />
-              {gi > 0 && (
-                <button
-                  type="button"
-                  class="icon-button tiny"
-                  aria-label={`Remove drop ${gi}`}
-                  onClick={() => removeDrop(g.id)}
-                >
-                  ✕
+        {editable ? (
+          <>
+            {set.segments.map((g, gi) => {
+              const what = `Set ${index + 1}${gi > 0 ? ` drop ${gi}` : ''}`;
+              const weightFallback = set.segments[gi - 1]?.weight ?? '';
+              const repsFallback = previous?.segments[gi]?.reps ?? '';
+              return (
+                <div class="segment" key={g.id}>
+                  <Stepper
+                    class="reps"
+                    inputMode="numeric"
+                    value={g.reps}
+                    placeholder={repsFallback || 'reps'}
+                    label={`${what} reps`}
+                    lessLabel={`${what}: 1 rep less`}
+                    moreLabel={`${what}: 1 rep more`}
+                    onInput={(value) =>
+                      editor.update((d) =>
+                        editSegment(d, ex.id, set.id, g.id, 'reps', value, Date.now()),
+                      )
+                    }
+                    onStep={(dir) => stepRepsBy(g.id, repsFallback, dir)}
+                  />
+                  <span class="at">at</span>
+                  <Stepper
+                    class="weight"
+                    inputMode="decimal"
+                    value={g.weight}
+                    placeholder={weightFallback || ex.unit}
+                    label={`${what} weight in ${ex.unit}`}
+                    lessLabel={`${what}: ${stepSize} ${ex.unit} less`}
+                    moreLabel={`${what}: ${stepSize} ${ex.unit} more`}
+                    onInput={(value) =>
+                      editor.update((d) =>
+                        editSegment(d, ex.id, set.id, g.id, 'weight', value, Date.now()),
+                      )
+                    }
+                    onStep={(dir) => stepWeightBy(g.id, weightFallback, dir * stepSize)}
+                  />
+                </div>
+              );
+            })}
+            <div class="set-footer">
+              <button
+                type="button"
+                class="link small"
+                onClick={() => editor.update((d) => addSegment(d, ex.id, set.id))}
+              >
+                + drop
+              </button>
+              <span class="spacer" />
+              {!isLast && (
+                <button type="button" class="link small" onClick={props.onDoneEditing}>
+                  Done
                 </button>
               )}
+              <button
+                type="button"
+                class={`icon-button tiny ${showDetails ? 'active' : ''}`}
+                aria-label={`${label} details`}
+                aria-expanded={showDetails}
+                onClick={() => setShowDetails((s) => !s)}
+              >
+                ⓘ
+              </button>
             </div>
-          );
-        })}
-        <div class="set-footer">
-          <button
-            type="button"
-            class="link small"
-            onClick={() => editor.update((d) => addSegment(d, ex.id, set.id))}
-          >
-            + drop
-          </button>
-          <span class="spacer" />
-          <button
-            type="button"
-            class={`icon-button tiny ${showDetails ? 'active' : ''}`}
-            aria-label={`Set ${index + 1} details`}
-            aria-expanded={showDetails}
-            onClick={() => setShowDetails((s) => !s)}
-          >
-            ⓘ
-          </button>
-          <button
-            type="button"
-            class="icon-button tiny"
-            aria-label={`Remove set ${index + 1}`}
-            onClick={removeThisSet}
-          >
-            🗑
-          </button>
-        </div>
+          </>
+        ) : (
+          <div class="set-summary">
+            <span class="summary-text">
+              {set.segments.map((g, gi) => (
+                <span key={g.id} class="summary-part">
+                  {gi > 0 && <span class="drop-mark"> ↓ </span>}
+                  {g.reps || '–'} <span class="at">at</span> {g.weight || '–'}
+                </span>
+              ))}{' '}
+              <span class="unit">{ex.unit}</span>
+            </span>
+            <button
+              type="button"
+              class={`icon-button tiny ${showDetails ? 'active' : ''}`}
+              aria-label={`${label} details`}
+              aria-expanded={showDetails}
+              onClick={() => setShowDetails((s) => !s)}
+            >
+              ⓘ
+            </button>
+          </div>
+        )}
         {showDetails && (
           <p class="set-details">
             Started {clockTime(set.startedAt)}
@@ -307,6 +360,88 @@ function SetRow({ editor, exercise: ex, set, index, previous, timing }: SetRowPr
           </p>
         )}
       </div>
+      {menuOpen && (
+        <SetMenu label={label} onClose={() => setMenuOpen(false)}>
+          {!editable && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                props.onEdit();
+              }}
+            >
+              Edit {label.toLowerCase()}
+            </button>
+          )}
+          {set.segments.slice(1).map((g, i) => (
+            <button
+              key={g.id}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                removeDrop(g.id);
+              }}
+            >
+              Remove drop {i + 1}
+              {g.reps || g.weight ? ` (${g.reps || '?'} at ${g.weight || '?'})` : ''}
+            </button>
+          ))}
+          <button
+            type="button"
+            role="menuitem"
+            class="danger-text"
+            onClick={() => {
+              setMenuOpen(false);
+              removeThisSet();
+            }}
+          >
+            Delete {label.toLowerCase()}
+          </button>
+          <button type="button" role="menuitem" onClick={() => setMenuOpen(false)}>
+            Cancel
+          </button>
+        </SetMenu>
+      )}
     </li>
+  );
+}
+
+/**
+ * The options menu opened by long-pressing a set. Closes on Escape or a press outside it,
+ * and moves focus into the menu so keyboard users can act on it.
+ */
+function SetMenu({
+  label,
+  onClose,
+  children,
+}: {
+  label: string;
+  onClose: () => void;
+  children: ComponentChildren;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.querySelector('button')?.focus();
+    const outside = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) onClose();
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    // Defer so the press that opened the menu doesn't immediately close it.
+    const t = setTimeout(() => document.addEventListener('pointerdown', outside), 0);
+    document.addEventListener('keydown', escape);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [onClose]);
+  return (
+    <div ref={ref} class="set-menu" role="menu" aria-label={`${label} options`}>
+      {children}
+    </div>
   );
 }
