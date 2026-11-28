@@ -1,5 +1,6 @@
 import { route } from './router';
 import { History } from './ui/History';
+import { Toast } from './ui/Toast';
 import { WorkoutPage } from './ui/WorkoutPage';
 import { formatVersion } from './version';
 
@@ -14,15 +15,10 @@ export function App() {
       )}
       <main class="content">
         {r.name === 'history' && <History />}
-        {r.name === 'workout' && <WorkoutPage key={r.id} id={r.id} />}
-        {r.name === 'newWorkout' && (
-          <section class="empty">
-            <h2>New workout</h2>
-            <p>The workout editor arrives in the next milestone.</p>
-            <a class="button" href="#/">
-              Back to workouts
-            </a>
-          </section>
+        {/* One element for both routes: a new workout's URL changes on its first save,
+            and the page must stay mounted to keep the draft. */}
+        {(r.name === 'workout' || r.name === 'newWorkout') && (
+          <WorkoutPage id={r.name === 'workout' ? r.id : undefined} />
         )}
         {r.name === 'notFound' && (
           <section class="empty">
@@ -33,6 +29,7 @@ export function App() {
           </section>
         )}
       </main>
+      <Toast />
       {r.name === 'history' && (
         <footer class="version">{formatVersion(__APP_VERSION__, new Date(__BUILT_AT__))}</footer>
       )}

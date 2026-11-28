@@ -1,35 +1,61 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
-import { deleteWorkout, getWorkout } from '../db/workouts';
-import { formatDay, formatTimeRange } from '../model/format';
-import { formatDuration } from '../model/parse';
-import type { Workout } from '../model/types';
+import { getWorkout } from '../db/workouts';
+import { newWorkoutDraft } from '../model/draft';
+import { toDraft } from '../model/validate';
 import { navigate } from '../router';
-import { ConfirmDialog } from './ConfirmDialog';
+import { createEditor, type Editor as EditorStore } from '../state/editor';
+import { Editor } from './Editor';
+import { dismissToast } from './toastStore';
 
 /**
- * Read-only view of a saved workout with its menu (Delete). Milestone 4 replaces the
- * body with the editor; the header, menu and confirmed delete stay.
+ * Loads (or, without an id, creates) a workout and shows the editor. When a new
+ * workout is first saved the URL becomes #/workout/<id>; this component stays mounted
+ * across that change (the app renders both routes from one element), so the in-progress
+ * draft, including incomplete rows, and focus are kept.
  */
-export function WorkoutPage({ id }: { id: string }) {
-  const [workout, setWorkout] = useState<Workout | null | undefined>(undefined);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+export function WorkoutPage({ id }: { id?: string }) {
+  const [editor, setEditor] = useState<EditorStore | null>(null);
+  const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
+    if (editor && id !== undefined && editor.draft.value.id === id) return;
     let live = true;
-    void getDb()
-      .then((db) => getWorkout(db, id))
-      .then((w) => {
-        if (live) setWorkout(w ?? null);
-      });
+    let created: EditorStore | undefined;
+    void (async () => {
+      const db = await getDb();
+      if (id === undefined) {
+        created = createEditor(db, newWorkoutDraft(new Date()), {
+          existing: false,
+          onFirstSave: (newId) => navigate(`/workout/${newId}`, { replace: true }),
+        });
+      } else {
+        const w = await getWorkout(db, id);
+        if (!live) return;
+        if (!w) {
+          setNotFound(true);
+          return;
+        }
+        created = createEditor(db, toDraft(w), { existing: true });
+      }
+      if (live) setEditor(created);
+    })();
     return () => {
       live = false;
     };
+    // Only reacts to the route's id; an existing editor for the same id is kept.
   }, [id]);
 
-  if (workout === undefined) return <p class="status">Loading…</p>;
-  if (workout === null) {
+  // Save pending edits when leaving the page.
+  useEffect(() => {
+    if (!editor) return;
+    return () => {
+      dismissToast();
+      void editor.dispose();
+    };
+  }, [editor]);
+
+  if (notFound) {
     return (
       <section class="empty">
         <h2>Workout not found</h2>
@@ -40,90 +66,6 @@ export function WorkoutPage({ id }: { id: string }) {
       </section>
     );
   }
-
-  const label = `${formatDay(workout.date)}, ${workout.startTime}`;
-
-  async function confirmDelete() {
-    setConfirming(false);
-    await deleteWorkout(await getDb(), id);
-    navigate('/', { replace: true });
-  }
-
-  return (
-    <article class="workout">
-      <header class="workout-header">
-        <a class="back" href="#/" aria-label="Back to workouts">
-          ‹
-        </a>
-        <div class="workout-title">
-          <h2>{formatDay(workout.date)}</h2>
-          <p>
-            {formatTimeRange(workout)}
-            {!workout.endTime && <span class="badge">In progress</span>}
-          </p>
-        </div>
-        <div class="menu">
-          <button
-            type="button"
-            class="icon-button"
-            aria-label="Workout menu"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((o) => !o)}
-          >
-            ⋯
-          </button>
-          {menuOpen && (
-            <ul class="menu-list" role="menu">
-              <li role="none">
-                <button
-                  type="button"
-                  role="menuitem"
-                  class="danger-text"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setConfirming(true);
-                  }}
-                >
-                  Delete workout…
-                </button>
-              </li>
-            </ul>
-          )}
-        </div>
-      </header>
-
-      <p class="notice">Editing arrives in the next milestone.</p>
-
-      {workout.exercises.map((e) => (
-        <section key={e.id} class="exercise">
-          <h3>
-            {e.name} <span class="unit">{e.type === 'weights' ? e.unit : e.metric}</span>
-          </h3>
-          <ol>
-            {e.type === 'weights'
-              ? e.sets.map((set, i) => (
-                  <li key={i}>{set.segments.map((s) => `${s.reps} at ${s.weight}`).join(', ')}</li>
-                ))
-              : e.intervals.map((iv, i) => (
-                  <li key={i}>
-                    {formatDuration(iv.seconds)} at {iv.value}
-                  </li>
-                ))}
-          </ol>
-        </section>
-      ))}
-
-      {confirming && (
-        <ConfirmDialog
-          title="Delete workout?"
-          message={`Delete the workout from ${label}? This can't be undone.`}
-          confirmLabel="Delete"
-          danger
-          onConfirm={() => void confirmDelete()}
-          onCancel={() => setConfirming(false)}
-        />
-      )}
-    </article>
-  );
+  if (!editor) return <p class="status">Loading…</p>;
+  return <Editor editor={editor} />;
 }

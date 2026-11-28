@@ -98,6 +98,8 @@ function exerciseToDraft(e: Exercise): ExerciseDraft {
       name: e.name,
       type: 'weights',
       unit: e.unit,
+      // A saved exercise's unit was already decided; don't let unit defaults change it.
+      unitChosen: true,
       sets: e.sets.map((set) => ({
         id: newId(),
         startedAt: set.startedAt,

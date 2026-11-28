@@ -310,3 +310,236 @@ dialog.confirm::backdrop {
   justify-content: flex-end;
   gap: 0.5rem;
 }
+
+/* Editor */
+.save-status {
+  font-size: 0.85rem;
+}
+.save-status.saved {
+  color: var(--ok, #1a7f37);
+}
+.save-status.error,
+.save-status.incomplete {
+  color: var(--danger);
+}
+.when {
+  display: flex;
+  gap: 0.75rem;
+  margin: 0.25rem 0 0.5rem;
+}
+.when label,
+.end-time {
+  display: grid;
+  flex: 1;
+  gap: 0.2rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+input,
+select {
+  min-height: 44px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: 1rem; /* ≥16px stops iOS zooming on focus */
+}
+input::placeholder {
+  color: var(--muted);
+  opacity: 0.6;
+}
+input:focus,
+select:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.exercise-card {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.exercise-card h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+}
+.exercise-card .unit {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.exercise-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.exercise-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 650;
+}
+.unit-select {
+  width: 4.2rem;
+}
+.icon-button.small {
+  width: 36px;
+  height: 36px;
+  font-size: 1rem;
+  color: var(--muted);
+}
+.icon-button.tiny {
+  width: 32px;
+  height: 32px;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.icon-button.active {
+  background: var(--border);
+  color: var(--accent);
+}
+.sets {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.set {
+  display: grid;
+  grid-template-columns: 1.6rem 1fr auto;
+  align-items: start;
+  gap: 0.4rem;
+  padding: 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+.set.incomplete {
+  border-color: var(--border);
+  border-style: dashed;
+}
+.set-number {
+  padding-top: 0.7rem;
+  color: var(--muted);
+  font-weight: 650;
+  text-align: center;
+}
+.set-body {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.segment {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.segment input {
+  width: 4.2rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.segment input.weight {
+  width: 5rem;
+}
+.segment .at,
+.segment .unit {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.set-actions {
+  display: flex;
+  padding-top: 0.35rem;
+}
+.link.small {
+  justify-self: start;
+  padding: 0.1rem 0;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+.set-details {
+  margin: 0.1rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.start-set {
+  width: 100%;
+  margin-top: 0.6rem;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.add-exercise {
+  width: 100%;
+  margin-top: 0.75rem;
+  border-style: dashed;
+}
+.workout-end {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.workout-end .button {
+  width: 100%;
+}
+.button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ended {
+  margin: 0;
+  font-weight: 650;
+}
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.readonly {
+  margin: 0;
+  padding-left: 1.4rem;
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  left: 1rem;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 0.6rem 0.6rem 0.6rem 1rem;
+  border-radius: 12px;
+  background: var(--fg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+  color: var(--bg);
+}
+.toast-action {
+  min-height: 40px;
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+@media (prefers-color-scheme: dark) {
+  .toast-action {
+    color: #0a58ca;
+  }
+  .save-status.saved {
+    color: #3fb950;
+  }
+}

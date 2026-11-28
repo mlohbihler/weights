@@ -149,6 +149,7 @@ weights/
       names.ts         # exerciseNames cache
       persist.ts       # navigator.storage.persist() on first save
     model/
+      edit.ts          # immutable draft edits; removals return restore() for Undo
       types.ts         # persisted model
       draft.ts         # editor draft (string fields, row ids) + factories
       validate.ts      # draft ↔ persistable, name normalisation
@@ -159,14 +160,15 @@ weights/
       defaults.ts      # pre-filled weight and unit for a new set / exercise
       format.ts        # day/month labels, time range, one-line summary, month grouping
     state/
-      draft.ts         # draft signal + autosave effect
+      editor.ts        # draft signal + debounced, serialised autosave; flush on hide/leave
+      settings.ts      # DEFAULT_UNIT (becomes a setting in M8)
     ui/                # Preact components
       History.tsx
       WorkoutPage.tsx  # workout header + ⋯ menu (Delete…); body becomes the editor in M4
       Editor.tsx
       ExerciseCard.tsx
       Combobox.tsx
-      Toast.tsx        # undo + update banner
+      Toast.tsx        # undo + update banner (store in toastStore.ts)
       ConfirmDialog.tsx # <dialog>-based confirm for deleting a workout
       Settings.tsx
     dev/
@@ -185,7 +187,7 @@ weights/
 1. **Scaffold:** Vite + TS + Preact + ESLint/Prettier + Vitest, `base` path, a placeholder page deployed with `deploy.sh`. _Done when:_ `https://serotonin.ai/weights/` loads on a phone.
 2. **Data layer:** types, IndexedDB schema, workout CRUD, names cache, validation and parsers, with unit tests (`fake-indexeddb`).
 3. **History screen:** paged list with infinite scroll, empty state, new workout, delete with confirmation. ✅ Done; `#/workout/new` and the workout body are placeholders until milestone 4.
-4. **Editor (weights):** exercise cards, sets and segments, autosave pipeline, saved indicator, End/Resume with the 10-minute window (unit-test the window logic with an injected clock).
+4. **Editor (weights):** exercise cards, sets and segments, autosave pipeline, saved indicator, End/Resume with the 10-minute window (unit-test the window logic with an injected clock). ✅ Done. Interim until later milestones: exercise names use a native `<datalist>` (custom combo box in M6), cardio exercises show read-only (M5), and the default unit for never-used exercises is fixed at kg (setting in M8).
 5. **Editor (cardio):** intervals, duration parsing, type toggle.
 6. **Combo box:** filtering, recency sort, pre-filling defaults.
 7. **PWA:** manifest, icons, service worker, update banner. _Done when:_ an installed app works in airplane mode and picks up a new deploy.

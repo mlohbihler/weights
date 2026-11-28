@@ -36,3 +36,9 @@ export function formatElapsed(minutes: number): string {
   const m = minutes % 60;
   return h > 0 ? `${h}h ${pad2(m)}m` : `${m}m`;
 }
+
+/** Epoch ms as local 'HH:mm:ss' (for set details). */
+export function clockTime(ms: number): string {
+  const d = new Date(ms);
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}

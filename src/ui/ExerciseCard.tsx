@@ -1,0 +1,256 @@
+import { useEffect, useState } from 'preact/hooks';
+import { getDb } from '../db/instance';
+import { findLastUse } from '../db/workouts';
+import { applyLastUse, chooseUnit, defaultSetWeight, type LastUse } from '../model/defaults';
+import type { SetDraft, WeightExerciseDraft } from '../model/draft';
+import { startSet } from '../model/draft';
+import {
+  addSegment,
+  addSet,
+  editSegment,
+  mapWeightExercise,
+  removeExercise,
+  removeSegment,
+  removeSet,
+} from '../model/edit';
+import { parseAmount, parseReps } from '../model/parse';
+import { formatMs, setTimings, type SetTiming } from '../model/setTiming';
+import { clockTime } from '../model/time';
+import type { Unit } from '../model/types';
+import { nameKey } from '../model/validate';
+import type { Editor } from '../state/editor';
+import { DEFAULT_UNIT } from '../state/settings';
+import { showToast } from './toastStore';
+
+/** Wait this long after the name stops changing before looking up its last use. */
+const LOOKUP_DELAY_MS = 400;
+
+interface Props {
+  editor: Editor;
+  exercise: WeightExerciseDraft;
+}
+
+export function ExerciseCard({ editor, exercise: ex }: Props) {
+  const { id: workoutId, date, startTime } = editor.draft.value;
+  const [last, setLast] = useState<LastUse | undefined>(undefined);
+  const key = nameKey(ex.name);
+
+  // Look up how this exercise was done last time: sets the unit default and the
+  // first set's weight default.
+  useEffect(() => {
+    if (!key) {
+      setLast(undefined);
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(() => {
+      void (async () => {
+        const found = await findLastUse(await getDb(), key, [date, startTime, workoutId]);
+        if (!live) return;
+        setLast(found);
+        editor.update((d) =>
+          mapWeightExercise(d, ex.id, (e) => applyLastUse(e, found, DEFAULT_UNIT)),
+        );
+      })();
+    }, LOOKUP_DELAY_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [key, date, startTime, workoutId, editor, ex.id]);
+
+  const timings = setTimings(ex.sets);
+
+  function remove() {
+    const { draft, restore } = removeExercise(editor.draft.value, ex.id);
+    editor.update(() => draft);
+    showToast(`Removed ${ex.name.trim() || 'exercise'}`, {
+      label: 'Undo',
+      run: () => editor.update(restore),
+    });
+  }
+
+  return (
+    <section class="exercise-card" aria-label={ex.name || 'New exercise'}>
+      <div class="exercise-head">
+        <input
+          class="exercise-name"
+          type="text"
+          value={ex.name}
+          placeholder="Exercise name"
+          aria-label="Exercise name"
+          list="exercise-names"
+          autocomplete="off"
+          enterKeyHint="done"
+          onInput={(e) => {
+            const name = e.currentTarget.value;
+            editor.update((d) => mapWeightExercise(d, ex.id, (x) => ({ ...x, name })));
+          }}
+        />
+        <select
+          class="unit-select"
+          aria-label="Unit"
+          value={ex.unit}
+          onChange={(e) => {
+            const unit = e.currentTarget.value as Unit;
+            editor.update((d) => mapWeightExercise(d, ex.id, (x) => chooseUnit(x, unit)));
+          }}
+        >
+          <option value="kg">kg</option>
+          <option value="lb">lb</option>
+        </select>
+        <button
+          type="button"
+          class="icon-button small"
+          aria-label="Remove exercise"
+          onClick={remove}
+        >
+          ✕
+        </button>
+      </div>
+
+      {ex.sets.length > 0 && (
+        <ol class="sets">
+          {ex.sets.map((set, i) => (
+            <SetRow
+              key={set.id}
+              editor={editor}
+              exercise={ex}
+              set={set}
+              index={i}
+              previous={ex.sets[i - 1]}
+              timing={timings[i] ?? {}}
+            />
+          ))}
+        </ol>
+      )}
+
+      <button
+        type="button"
+        class="button start-set"
+        onClick={() =>
+          editor.update((d) => addSet(d, ex.id, startSet(Date.now(), defaultSetWeight(ex, last))))
+        }
+      >
+        Start set {ex.sets.length + 1}
+      </button>
+    </section>
+  );
+}
+
+interface SetRowProps {
+  editor: Editor;
+  exercise: WeightExerciseDraft;
+  set: SetDraft;
+  index: number;
+  previous: SetDraft | undefined;
+  timing: SetTiming;
+}
+
+function SetRow({ editor, exercise: ex, set, index, previous, timing }: SetRowProps) {
+  const [showDetails, setShowDetails] = useState(false);
+  const complete =
+    set.endedAt !== undefined &&
+    set.segments.every((g) => parseReps(g.reps) !== null && parseAmount(g.weight) !== null);
+
+  function removeThisSet() {
+    const { draft, restore } = removeSet(editor.draft.value, ex.id, set.id);
+    editor.update(() => draft);
+    showToast(`Removed set ${index + 1}`, { label: 'Undo', run: () => editor.update(restore) });
+  }
+
+  function removeDrop(segmentId: string) {
+    const { draft, restore } = removeSegment(editor.draft.value, ex.id, set.id, segmentId);
+    editor.update(() => draft);
+    showToast('Removed drop', { label: 'Undo', run: () => editor.update(restore) });
+  }
+
+  return (
+    <li class={`set ${complete ? '' : 'incomplete'}`}>
+      <span class="set-number" aria-hidden="true">
+        {index + 1}
+      </span>
+      <div class="set-body">
+        {set.segments.map((g, gi) => (
+          <div class="segment" key={g.id}>
+            <input
+              class="reps"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={g.reps}
+              placeholder={previous?.segments[gi]?.reps || 'reps'}
+              aria-label={`Set ${index + 1}${gi > 0 ? ` drop ${gi}` : ''} reps`}
+              onInput={(e) => {
+                const value = e.currentTarget.value;
+                editor.update((d) =>
+                  editSegment(d, ex.id, set.id, g.id, 'reps', value, Date.now()),
+                );
+              }}
+            />
+            <span class="at">at</span>
+            <input
+              class="weight"
+              type="text"
+              inputMode="decimal"
+              value={g.weight}
+              placeholder={set.segments[gi - 1]?.weight || 'weight'}
+              aria-label={`Set ${index + 1}${gi > 0 ? ` drop ${gi}` : ''} weight`}
+              onInput={(e) => {
+                const value = e.currentTarget.value;
+                editor.update((d) =>
+                  editSegment(d, ex.id, set.id, g.id, 'weight', value, Date.now()),
+                );
+              }}
+            />
+            <span class="unit">{ex.unit}</span>
+            {gi > 0 && (
+              <button
+                type="button"
+                class="icon-button tiny"
+                aria-label={`Remove drop ${gi}`}
+                onClick={() => removeDrop(g.id)}
+              >
+                −
+              </button>
+            )}
+          </div>
+        ))}
+        <button
+          type="button"
+          class="link small"
+          onClick={() => editor.update((d) => addSegment(d, ex.id, set.id))}
+        >
+          + drop
+        </button>
+        {showDetails && (
+          <p class="set-details">
+            Started {clockTime(set.startedAt)}
+            {set.endedAt !== undefined && <> · Entered {clockTime(set.endedAt)}</>}
+            {timing.durationMs !== undefined && <> · Set {formatMs(timing.durationMs)}</>}
+            {timing.restMs !== undefined && <> · Rest {formatMs(timing.restMs)}</>}
+          </p>
+        )}
+      </div>
+      <div class="set-actions">
+        <button
+          type="button"
+          class={`icon-button tiny ${showDetails ? 'active' : ''}`}
+          aria-label={`Set ${index + 1} details`}
+          aria-expanded={showDetails}
+          onClick={() => setShowDetails((s) => !s)}
+        >
+          ⓘ
+        </button>
+        <button
+          type="button"
+          class="icon-button tiny"
+          aria-label={`Remove set ${index + 1}`}
+          onClick={removeThisSet}
+        >
+          ✕
+        </button>
+      </div>
+    </li>
+  );
+}
