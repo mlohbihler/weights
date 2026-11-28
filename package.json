@@ -20,6 +20,7 @@
     "@preact/preset-vite": "^2.10.6",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
+    "fake-indexeddb": "^6.2.8",
     "globals": "^17.14.0",
     "prettier": "^3.10.1",
     "typescript": "~6.0.3",
@@ -29,6 +30,7 @@
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",
+    "idb": "^8.0.4",
     "preact": "^11.2.0"
   }
 }

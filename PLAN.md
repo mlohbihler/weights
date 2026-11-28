@@ -131,10 +131,14 @@ weights/
       schema.ts        # openDB + migrations
       workouts.ts      # CRUD, list by date
       names.ts         # exerciseNames cache
+      persist.ts       # navigator.storage.persist() on first save
     model/
-      types.ts
-      validate.ts      # draft → persistable
-      parse.ts         # m:ss parsing/formatting, number parsing
+      types.ts         # persisted model
+      draft.ts         # editor draft (string fields, row ids) + factories
+      validate.ts      # draft ↔ persistable, name normalisation
+      parse.ts         # reps/amount/duration parsing and formatting
+      time.ts          # local date/time, elapsed time
+      endWindow.ts     # End / Resume and the 10-minute window
     state/
       draft.ts         # draft signal + autosave effect
     ui/                # Preact components
