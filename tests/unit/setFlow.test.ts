@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { SetDraft, WeightExerciseDraft } from '../../src/model/draft';
 import { recordSetEntry, startSet } from '../../src/model/draft';
-import { applyLastUse, chooseUnit, defaultSetWeight, stepWeight } from '../../src/model/defaults';
+import {
+  applyLastUse,
+  chooseUnit,
+  defaultSetWeight,
+  stepReps,
+  stepWeight,
+} from '../../src/model/defaults';
 import { formatMs, setTimings } from '../../src/model/setTiming';
 
 describe('set flow', () => {
@@ -143,5 +149,24 @@ describe('stepWeight', () => {
     expect(stepWeight('', '', 5)).toBe('5');
     expect(stepWeight('3', '', -5)).toBe('0');
     expect(stepWeight('0', '', -5)).toBe('0');
+  });
+});
+
+describe('stepReps', () => {
+  it('steps by one from the current reps', () => {
+    expect(stepReps('8', '', 1)).toBe('9');
+    expect(stepReps('8', '', -1)).toBe('7');
+  });
+
+  it('starts from the previous set (the placeholder) when empty', () => {
+    expect(stepReps('', '10', -1)).toBe('9');
+    expect(stepReps('', '10', 1)).toBe('11');
+  });
+
+  it('starts at 1 going up from nothing, and never goes below 1', () => {
+    expect(stepReps('', '', 1)).toBe('1');
+    expect(stepReps('', '', -1)).toBe('');
+    expect(stepReps('1', '', -1)).toBe('1');
+    expect(stepReps('', '1', -1)).toBe('1');
   });
 });

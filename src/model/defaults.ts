@@ -1,5 +1,5 @@
 import type { WeightExerciseDraft } from './draft';
-import { parseAmount } from './parse';
+import { parseAmount, parseReps } from './parse';
 import type { Unit } from './types';
 
 /** How an exercise was done the last time it was used (see findLastUse). */
@@ -66,4 +66,17 @@ export function stepWeight(current: string, fallback: string, delta: number): st
       ? Math.ceil(base / step) * step
       : Math.floor(base / step) * step;
   return String(Math.max(0, Math.round(next * 1000) / 1000));
+}
+
+/**
+ * The reps after one tap of − or +: `current` (or `fallback`, the previous set's reps
+ * shown as the placeholder, when the field is empty) moved by `delta`. Never goes below
+ * 1; stepping down from 1, or from an empty field with nothing to fall back on, leaves
+ * the value as it was.
+ */
+export function stepReps(current: string, fallback: string, delta: number): string {
+  const base = parseReps(current) ?? parseReps(fallback);
+  if (base === null) return delta > 0 ? String(delta) : current;
+  const next = base + delta;
+  return next >= 1 ? String(next) : current || String(base);
 }

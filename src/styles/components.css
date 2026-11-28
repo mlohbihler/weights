@@ -434,8 +434,9 @@ select:focus {
 }
 .segment {
   display: flex;
+  flex-wrap: wrap; /* very narrow phones: the drop's ✕ moves to the next line */
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.3rem;
 }
 .segment input {
   width: 3rem;
@@ -449,17 +450,24 @@ select:focus {
 .segment input.weight {
   width: 4.2rem;
 }
-.segment .stepper input.weight {
-  width: 3.6rem;
-  border-radius: 0;
+.segment .stepper input {
+  width: 2.4rem;
+  padding: 0;
   border-right: 0;
   border-left: 0;
+  border-radius: 0;
+}
+.segment .stepper.weight input {
+  width: 3.3rem;
+}
+.segment > .icon-button.tiny {
+  width: 26px; /* a drop's ✕: narrow enough to keep the row on one line at 375px */
 }
 .stepper {
   display: inline-flex;
 }
 .step {
-  width: 38px;
+  width: 32px;
   min-height: 44px;
   border: 1px solid var(--border);
   background: var(--bg);

@@ -87,7 +87,7 @@ interface Workout {
 The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounced ~300 ms (plus a flush on `blur`/`visibilitychange`), derives the **persistable** form, and writes it only if that differs from what was last saved:
 
 - A segment is complete when `reps` is an integer > 0 and `weight` is a number ≥ 0.
-- **Set timing:** **Start set** creates the set row and records `startedAt`. The first reps entry the user types in that set records `endedAt` (`recordSetEntry`); later edits don't move it. Weight changes (typed or with − / +) don't count, since the weight is usually adjusted while setting up, before lifting. A started set with nothing entered isn't saved.
+- **Set timing:** **Start set** creates the set row and records `startedAt`. The first reps entry in that set (typed or with − / +) records `endedAt` (`recordSetEntry`); later edits don't move it. Weight changes (typed or with − / +) don't count, since the weight is usually adjusted while setting up, before lifting. A started set with nothing entered isn't saved.
 - An interval is complete when the duration parses (`m:ss`, `mm:ss`, or plain seconds) to > 0 and `value` is a number.
 - An exercise is persisted when it has a name; its incomplete sets, segments and intervals are left out.
 - A workout is persisted once it has a valid date and start time and at least one persisted exercise.
@@ -104,7 +104,7 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
    - Weights: numbered set rows. Each row lists its segments as `[reps] at [weight]` chips, with **+ drop** to add a segment.
      - A new exercise has no sets. The **Start set** button (big, at the foot of the exercise card) adds a row and records its start time, so you press it as you begin lifting.
      - **Weight default** (`defaultSetWeight`): the new row's weight is pre-filled. For the first set of an exercise it's the heaviest weight from the last earlier workout that had this exercise (`findLastUse`, looked up once when the exercise is named; skipped if that workout used the other unit). For later sets it's the lowest weight in the previous set, i.e. the last drop. Reps start empty, with the previous set's reps as a placeholder.
-     - **Adjusting the weight:** − and + buttons either side of the weight step it by 5 (kg or lb; a setting in M8), snapping an off-grid value to the grid first (122 − 5 → 120). Press and hold repeats. They don't take focus, so the keyboard doesn't pop up.
+     - **Adjusting reps and weight:** both fields have − and + either side. Reps step by 1 (never below 1); weight steps by 5 (kg or lb; a setting in M8), snapping an off-grid value to the grid first (122 − 5 → 120). An empty field steps from its placeholder (the previous set's reps; the drop above's weight). Press and hold repeats. The buttons don't take focus, so the keyboard doesn't pop up. Stepping reps counts as a reps entry. The unit is shown in the exercise header (and the empty weight's placeholder) rather than on every row, to fit a 375px screen.
      - Typing reps records the set's end time.
      - **Details:** the times are hidden by default. A small ⓘ toggle on each set row shows its details: start and end times (`HH:mm:ss`), set duration (start → end), and rest (previous set's end → this start), for example "Started 18:42:10 · Entered 18:42:51 · Set 0:41 · Rest 1:45". Read-only in v1.
      - Rest is measured within an exercise; the first set of an exercise shows no rest.
