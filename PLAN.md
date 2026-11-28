@@ -71,11 +71,12 @@ interface Workout {
 
 ### IndexedDB (`weights-db`, v1)
 
-| Store           | Key                               | Indexes                           | Contents                                                                                                                          |
-| --------------- | --------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `workouts`      | `id`                              | `dateTime` on `[date, startTime]` | Whole workout docs, with exercises embedded (one write per autosave, simple and atomic)                                           |
-| `exerciseNames` | `key` (lower-cased, trimmed name) | `lastUsed`                        | `{ key, name, type, unit/metric, lastUsed, useCount }` for the combo box and for defaulting type/unit when a known name is picked |
+| Store           | Key                               | Indexes                            | Contents                                                                                                                          |
+| --------------- | --------------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `workouts`      | `id`                              | `order` on `[date, startTime, id]` | Whole workout docs, with exercises embedded (one write per autosave, simple and atomic)                                           |
+| `exerciseNames` | `key` (lower-cased, trimmed name) | `lastUsed`                         | `{ key, name, type, unit/metric, lastUsed, useCount }` for the combo box and for defaulting type/unit when a known name is picked |
 
+- **Scale:** expect years of workouts (thousands). Workouts are rarely deleted, so nothing is ever loaded all at once: the history reads one page at a time (`listWorkoutsPage`, 30 per page) with a cursor over the `order` index, newest first. `id` is part of the index so page boundaries are exact even when workouts share a date and start time. A test walks ~1,300 workouts across pages.
 - `exerciseNames` is a derived cache, updated in the same transaction as each workout save and rebuildable from `workouts`. Names are dropped when their last use is deleted.
 - Use `onupgradeneeded` with versioned migrations from the start.
 - Call `navigator.storage.persist()` on first save so the browser is less likely to evict the data.
@@ -96,7 +97,7 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
 
 **Screens**
 
-1. **History** (`#/`): workouts newest first (by date, then start time), grouped by month. Each card shows the date, the time range and duration ("10:05–11:12 · 1h 07m", or an "In progress" badge if not ended) and a one-line summary ("Chest press 4×, Step machine 5:00"). A floating **+ New workout** button defaults to now.
+1. **History** (`#/`): workouts newest first (by date, then start time), grouped by month, loading more pages as you scroll (infinite scroll with a sentinel element and `IntersectionObserver`). Each card shows the date, the time range and duration ("10:05–11:12 · 1h 07m", or an "In progress" badge if not ended) and a one-line summary ("Chest press 4×, Step machine 5:00"). A floating **+ New workout** button defaults to now.
 2. **Workout editor** (`#/workout/<id>`): date and start-time pickers, then one card per exercise:
    - Name combo box, a weights/cardio toggle, and a unit select (kg/lb, or level).
    - Weights: numbered set rows. Each row lists its segments as `[reps] at [weight]` chips, with **+ drop** to add a segment and **+ set** to add a row. A new set is pre-filled from the previous set to cut down on typing. Each set row shows its time (`HH:mm`, local) once stamped; read-only in v1.
@@ -111,7 +112,10 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
 
 **Combo box:** a small custom accessible combobox (ARIA 1.2 pattern) that filters previous names by substring, sorts them by recency, and accepts any new text. Picking a known name pre-fills its last type and unit. (A native `<datalist>` is the fallback if this turns out not to be worth the effort; it's less consistent on iOS.)
 
-**Deletion:** a swipe or trash icon on workouts, exercises, sets, segments and intervals. Each delete is immediate, with an **Undo** toast (about 5 s) instead of a confirm dialog.
+**Deletion:**
+
+- **Workouts** are rarely deleted, so deleting one needs confirmation. The delete button sits in the workout editor's menu (not on the history list, to avoid accidents) and opens a dialog: "Delete workout from Fri 27 Nov, 18:00? This can't be undone." with **Cancel** focused by default and a red **Delete**. The workout is then removed permanently.
+- **Exercises, sets, segments and intervals** inside a workout are deleted straight away with an **Undo** toast (about 5 s), since removing a mistyped row is routine.
 
 **Look:** mobile-first single column, CSS custom properties for theming, automatic dark mode (`prefers-color-scheme`), the system font stack, 44 px touch targets, numeric keyboards (`inputmode="numeric"` / `"decimal"`), and no external fonts or CDNs so everything works offline.
 
@@ -153,6 +157,7 @@ weights/
       ExerciseCard.tsx
       Combobox.tsx
       Toast.tsx        # undo + update banner
+      ConfirmDialog.tsx # <dialog>-based confirm for deleting a workout
       Settings.tsx
     styles/
       base.css  components.css
@@ -166,13 +171,13 @@ weights/
 
 1. **Scaffold:** Vite + TS + Preact + ESLint/Prettier + Vitest, `base` path, a placeholder page deployed with `deploy.sh`. _Done when:_ `https://serotonin.ai/weights/` loads on a phone.
 2. **Data layer:** types, IndexedDB schema, workout CRUD, names cache, validation and parsers, with unit tests (`fake-indexeddb`).
-3. **History screen:** list, empty state, new workout, delete with undo.
+3. **History screen:** paged list with infinite scroll, empty state, new workout, delete with confirmation.
 4. **Editor (weights):** exercise cards, sets and segments, autosave pipeline, saved indicator, End/Resume with the 10-minute window (unit-test the window logic with an injected clock).
 5. **Editor (cardio):** intervals, duration parsing, type toggle.
 6. **Combo box:** filtering, recency sort, pre-filling defaults.
 7. **PWA:** manifest, icons, service worker, update banner. _Done when:_ an installed app works in airplane mode and picks up a new deploy.
 8. **Polish:** styling, dark mode, accessibility pass, settings screen.
-9. **E2E:** Playwright tests for create → reload → data still there, delete/undo, and offline load.
+9. **E2E:** Playwright tests for create → reload → data still there, deleting a workout (cancel and confirm), row delete/undo, and offline load.
 
 Milestones 1–4 give a usable weights log. Cardio, the combo box and the PWA layer build on top.
 
@@ -185,6 +190,7 @@ Milestones 1–4 give a usable weights log. Cardio, the combo box and the PWA la
 5. **Ending a workout:** an End button records the end time. It can be undone with Resume for 10 minutes.
 6. **UI framework:** Preact with signals. No component library; the combo box is written in-house.
 7. **Set timestamps:** each weights set records when it was first complete. Cardio intervals have no timestamp.
+8. **Deleting workouts:** needs confirmation and is permanent; workouts are expected to pile up over years, so the history is paged.
 
 ## 10. Later
 

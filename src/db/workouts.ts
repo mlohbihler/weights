@@ -1,8 +1,10 @@
 import type { Workout, WorkoutData } from '../model/types';
 import { applyNameChanges } from './names';
-import type { Db } from './schema';
+import type { Db, WorkoutOrderKey } from './schema';
 
-async function put(db: Db, workout: Workout, now: number): Promise<void> {
+/** Creates or replaces a workout and updates the name cache in one transaction. */
+export async function saveWorkout(db: Db, data: WorkoutData, now = Date.now()): Promise<Workout> {
+  const workout: Workout = { ...data, updatedAt: now };
   const tx = db.transaction(['workouts', 'exerciseNames'], 'readwrite');
   const workouts = tx.objectStore('workouts');
   const previous = await workouts.get(workout.id);
@@ -14,31 +16,58 @@ async function put(db: Db, workout: Workout, now: number): Promise<void> {
     now,
   );
   await tx.done;
-}
-
-/** Creates or replaces a workout and updates the name cache in one transaction. */
-export async function saveWorkout(db: Db, data: WorkoutData, now = Date.now()): Promise<Workout> {
-  const workout: Workout = { ...data, updatedAt: now };
-  await put(db, workout, now);
   return workout;
-}
-
-/** Puts back a workout returned by deleteWorkout (for Undo), keeping its updatedAt. */
-export function restoreWorkout(db: Db, workout: Workout, now = Date.now()): Promise<void> {
-  return put(db, workout, now);
 }
 
 export function getWorkout(db: Db, id: string): Promise<Workout | undefined> {
   return db.get('workouts', id);
 }
 
-/** All workouts, newest first (by date, then start time). */
-export async function listWorkouts(db: Db): Promise<Workout[]> {
-  return (await db.getAllFromIndex('workouts', 'dateTime')).reverse();
+export interface WorkoutPage {
+  /** Newest first (by date, then start time). */
+  workouts: Workout[];
+  /** Pass as `after` to get the next (older) page; undefined when there are no more. */
+  next?: WorkoutOrderKey;
 }
 
-/** Deletes a workout and returns it so it can be restored; undefined if it didn't exist. */
-export async function deleteWorkout(db: Db, id: string): Promise<Workout | undefined> {
+export const DEFAULT_PAGE_SIZE = 30;
+
+/**
+ * One page of workouts, newest first. The history screen loads pages as the user
+ * scrolls, so the cost of opening the app doesn't grow with years of workouts.
+ * Uses a cursor over the ordered index, so each page reads only its own records.
+ */
+export async function listWorkoutsPage(
+  db: Db,
+  { after, limit = DEFAULT_PAGE_SIZE }: { after?: WorkoutOrderKey; limit?: number } = {},
+): Promise<WorkoutPage> {
+  const range = after ? IDBKeyRange.upperBound(after, true) : undefined;
+  const tx = db.transaction('workouts');
+  let cursor = await tx.store.index('order').openCursor(range, 'prev');
+  const workouts: Workout[] = [];
+  let next: WorkoutOrderKey | undefined;
+  while (cursor) {
+    if (workouts.length === limit) {
+      const last = workouts[workouts.length - 1];
+      if (last) next = [last.date, last.startTime, last.id];
+      break;
+    }
+    workouts.push(cursor.value);
+    cursor = await cursor.continue();
+  }
+  await tx.done;
+  return next ? { workouts, next } : { workouts };
+}
+
+export function countWorkouts(db: Db): Promise<number> {
+  return db.count('workouts');
+}
+
+/**
+ * Permanently deletes a workout and updates the name cache. There is no undo:
+ * the UI must get the user's confirmation first. Returns false if it didn't exist.
+ */
+export async function deleteWorkout(db: Db, id: string): Promise<boolean> {
   const tx = db.transaction(['workouts', 'exerciseNames'], 'readwrite');
   const workouts = tx.objectStore('workouts');
   const previous = await workouts.get(id);
@@ -47,5 +76,5 @@ export async function deleteWorkout(db: Db, id: string): Promise<Workout | undef
     await applyNameChanges(tx.objectStore('exerciseNames'), previous.exercises, [], 0);
   }
   await tx.done;
-  return previous;
+  return previous !== undefined;
 }

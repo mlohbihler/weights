@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { getName, listNames, rebuildNames } from '../../src/db/names';
 import { openWeightsDb, type Db } from '../../src/db/schema';
 import {
+  countWorkouts,
   deleteWorkout,
   getWorkout,
-  listWorkouts,
-  restoreWorkout,
+  listWorkoutsPage,
   saveWorkout,
 } from '../../src/db/workouts';
 import type { Exercise, WeightExercise, WorkoutData } from '../../src/model/types';
@@ -31,6 +31,8 @@ function workout(id: string, date: string, startTime: string, exercises: Exercis
 }
 
 let db: Db;
+
+const ids = async () => (await listWorkoutsPage(db, { limit: 1000 })).workouts.map((w) => w.id);
 beforeEach(async () => {
   db = await openWeightsDb(`test-${crypto.randomUUID()}`);
 });
@@ -46,31 +48,73 @@ describe('workouts', () => {
     await saveWorkout(db, workout('old', '2026-11-20', '07:00', [chest]));
     await saveWorkout(db, workout('pm', '2026-11-27', '18:00', [chest]));
     await saveWorkout(db, workout('am', '2026-11-27', '06:30', [chest]));
-    expect((await listWorkouts(db)).map((w) => w.id)).toEqual(['pm', 'am', 'old']);
+    expect(await ids()).toEqual(['pm', 'am', 'old']);
   });
 
   it('replaces on save with the same id', async () => {
     await saveWorkout(db, workout('a', '2026-11-27', '18:00', [chest]), 1);
     await saveWorkout(db, workout('a', '2026-11-27', '18:00', [chest, step]), 2);
-    const all = await listWorkouts(db);
-    expect(all).toHaveLength(1);
-    expect(all[0]?.exercises).toHaveLength(2);
+    const { workouts } = await listWorkoutsPage(db);
+    expect(workouts).toHaveLength(1);
+    expect(workouts[0]?.exercises).toHaveLength(2);
   });
 
-  it('deletes and restores', async () => {
+  it('deletes a workout and its unused names', async () => {
     await saveWorkout(db, workout('a', '2026-11-27', '18:00', [chest]), 5);
-    const deleted = await deleteWorkout(db, 'a');
+    expect(await deleteWorkout(db, 'a')).toBe(true);
     expect(await getWorkout(db, 'a')).toBeUndefined();
     expect(await listNames(db)).toEqual([]);
-
-    if (!deleted) throw new Error('expected the deleted workout back');
-    await restoreWorkout(db, deleted);
-    expect(await getWorkout(db, 'a')).toEqual(deleted);
-    expect((await getName(db, 'chest press'))?.useCount).toBe(1);
   });
 
-  it('deleting a missing workout returns undefined', async () => {
-    expect(await deleteWorkout(db, 'nope')).toBeUndefined();
+  it('deleting a missing workout returns false', async () => {
+    expect(await deleteWorkout(db, 'nope')).toBe(false);
+  });
+});
+
+describe('paging a large history', () => {
+  // Three years of near-daily workouts, with a second workout on some days
+  // and some sharing an exact start time, to check page boundaries.
+  async function seed(): Promise<string[]> {
+    const tx = db.transaction('workouts', 'readwrite');
+    const expected: { key: string; id: string }[] = [];
+    const start = new Date(2024, 0, 1);
+    for (let day = 0; day < 1000; day++) {
+      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + day);
+      const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const times = day % 7 === 0 ? ['07:00', '18:00', '18:00'] : ['18:00'];
+      times.forEach((startTime, n) => {
+        const id = `w${day}-${n}`;
+        expected.push({ key: `${date} ${startTime} ${id}`, id });
+        void tx.store.put({ ...workout(id, date, startTime, [chest]), updatedAt: 0 });
+      });
+    }
+    await tx.done;
+    return expected.sort((a, b) => (a.key < b.key ? 1 : -1)).map((e) => e.id);
+  }
+
+  it('walks every workout exactly once, newest first, across pages', async () => {
+    const expected = await seed();
+    expect(await countWorkouts(db)).toBe(expected.length);
+
+    const seen: string[] = [];
+    let page = await listWorkoutsPage(db, { limit: 30 });
+    let pages = 1;
+    seen.push(...page.workouts.map((w) => w.id));
+    while (page.next) {
+      expect(page.workouts).toHaveLength(30);
+      page = await listWorkoutsPage(db, { after: page.next, limit: 30 });
+      pages++;
+      seen.push(...page.workouts.map((w) => w.id));
+    }
+    expect(seen).toEqual(expected);
+    expect(pages).toBe(Math.ceil(expected.length / 30));
+  });
+
+  it('has no next page when the last page is exactly full', async () => {
+    for (const id of ['a', 'b']) await saveWorkout(db, workout(id, '2026-11-27', '18:00', [chest]));
+    const page = await listWorkoutsPage(db, { limit: 2 });
+    expect(page.workouts).toHaveLength(2);
+    expect(page.next).toBeUndefined();
   });
 });
 
