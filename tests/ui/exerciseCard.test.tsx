@@ -94,9 +94,11 @@ describe('set rows', () => {
     render(<Harness editor={editor} />);
   });
 
-  it('only the latest set has controls; earlier sets are a summary line', () => {
+  it('only the latest set has controls; earlier sets are a summary, one line per drop', () => {
     expect(row(0).querySelector('.stepper')).toBeNull();
-    expect(row(0).querySelector('.summary-text')?.textContent).toBe('8 at 110 ↓ 4 at 97.5 kg');
+    const lines = [...row(0).querySelectorAll('.summary-part')].map((l) => l.textContent);
+    expect(lines).toEqual(['8 at 110 kg', '4 at 97.5 kg']);
+    expect(row(0).textContent).not.toContain('↓');
     expect(within(row(1)).getByRole('button', { name: 'Set 2: 1 rep less' })).toBeTruthy();
     expect(within(row(1)).getByLabelText('Set 2 weight in kg')).toHaveProperty('value', '97.5');
   });

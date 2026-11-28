@@ -375,14 +375,14 @@ function SetRow(props: SetRowProps) {
           </>
         ) : (
           <div class="set-summary">
+            {/* One line per drop. */}
             <span class="summary-text">
-              {set.segments.map((g, gi) => (
+              {set.segments.map((g) => (
                 <span key={g.id} class="summary-part">
-                  {gi > 0 && <span class="drop-mark"> ↓ </span>}
-                  {g.reps || '–'} <span class="at">at</span> {g.weight || '–'}
+                  {g.reps || '–'} <span class="at">at</span> {g.weight || '–'}{' '}
+                  <span class="unit">{ex.unit}</span>
                 </span>
-              ))}{' '}
-              <span class="unit">{ex.unit}</span>
+              ))}
             </span>
             <button
               type="button"
