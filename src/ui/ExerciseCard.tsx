@@ -1,13 +1,21 @@
-import { useEffect, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
 import { findLastUse } from '../db/workouts';
-import { applyLastUse, chooseUnit, defaultSetWeight, type LastUse } from '../model/defaults';
+import {
+  applyLastUse,
+  chooseUnit,
+  defaultSetWeight,
+  stepWeight,
+  type LastUse,
+} from '../model/defaults';
 import type { SetDraft, WeightExerciseDraft } from '../model/draft';
 import { startSet } from '../model/draft';
 import {
   addSegment,
   addSet,
   editSegment,
+  mapSet,
   mapWeightExercise,
   removeExercise,
   removeSegment,
@@ -16,11 +24,10 @@ import {
 import { parseAmount, parseReps } from '../model/parse';
 import { formatMs, setTimings, type SetTiming } from '../model/setTiming';
 import { clockTime } from '../model/time';
-import type { Unit } from '../model/types';
+import type { ExerciseName, Unit } from '../model/types';
 import { nameKey } from '../model/validate';
-import type { ExerciseName } from '../model/types';
 import type { Editor } from '../state/editor';
-import { DEFAULT_UNIT } from '../state/settings';
+import { DEFAULT_UNIT, WEIGHT_STEP } from '../state/settings';
 import { Combobox } from './Combobox';
 import { showToast } from './toastStore';
 import { TypeToggle } from './TypeToggle';
@@ -173,64 +180,115 @@ function SetRow({ editor, exercise: ex, set, index, previous, timing }: SetRowPr
     showToast('Removed drop', { label: 'Undo', run: () => editor.update(restore) });
   }
 
+  function step(segmentId: string, fallback: string, delta: number) {
+    editor.update((d) =>
+      mapSet(d, ex.id, set.id, (s) => ({
+        ...s,
+        segments: s.segments.map((g) =>
+          g.id === segmentId ? { ...g, weight: stepWeight(g.weight, fallback, delta) } : g,
+        ),
+      })),
+    );
+  }
+
+  const stepSize = WEIGHT_STEP[ex.unit];
+
   return (
     <li class={`set ${complete ? '' : 'incomplete'}`}>
       <span class="set-number" aria-hidden="true">
         {index + 1}
       </span>
       <div class="set-body">
-        {set.segments.map((g, gi) => (
-          <div class="segment" key={g.id}>
-            <input
-              class="reps"
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={g.reps}
-              placeholder={previous?.segments[gi]?.reps || 'reps'}
-              aria-label={`Set ${index + 1}${gi > 0 ? ` drop ${gi}` : ''} reps`}
-              onInput={(e) => {
-                const value = e.currentTarget.value;
-                editor.update((d) =>
-                  editSegment(d, ex.id, set.id, g.id, 'reps', value, Date.now()),
-                );
-              }}
-            />
-            <span class="at">at</span>
-            <input
-              class="weight"
-              type="text"
-              inputMode="decimal"
-              value={g.weight}
-              placeholder={set.segments[gi - 1]?.weight || 'weight'}
-              aria-label={`Set ${index + 1}${gi > 0 ? ` drop ${gi}` : ''} weight`}
-              onInput={(e) => {
-                const value = e.currentTarget.value;
-                editor.update((d) =>
-                  editSegment(d, ex.id, set.id, g.id, 'weight', value, Date.now()),
-                );
-              }}
-            />
-            <span class="unit">{ex.unit}</span>
-            {gi > 0 && (
-              <button
-                type="button"
-                class="icon-button tiny"
-                aria-label={`Remove drop ${gi}`}
-                onClick={() => removeDrop(g.id)}
-              >
-                −
-              </button>
-            )}
-          </div>
-        ))}
-        <button
-          type="button"
-          class="link small"
-          onClick={() => editor.update((d) => addSegment(d, ex.id, set.id))}
-        >
-          + drop
-        </button>
+        {set.segments.map((g, gi) => {
+          const what = `Set ${index + 1}${gi > 0 ? ` drop ${gi}` : ''}`;
+          const weightFallback = set.segments[gi - 1]?.weight ?? '';
+          return (
+            <div class="segment" key={g.id}>
+              <input
+                class="reps"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={g.reps}
+                placeholder={previous?.segments[gi]?.reps || 'reps'}
+                aria-label={`${what} reps`}
+                onInput={(e) => {
+                  const value = e.currentTarget.value;
+                  editor.update((d) =>
+                    editSegment(d, ex.id, set.id, g.id, 'reps', value, Date.now()),
+                  );
+                }}
+              />
+              <span class="at">at</span>
+              <div class="stepper">
+                <StepButton
+                  label={`${what}: ${stepSize} ${ex.unit} less`}
+                  onStep={() => step(g.id, weightFallback, -stepSize)}
+                >
+                  −
+                </StepButton>
+                <input
+                  class="weight"
+                  type="text"
+                  inputMode="decimal"
+                  value={g.weight}
+                  placeholder={weightFallback || 'weight'}
+                  aria-label={`${what} weight`}
+                  onInput={(e) => {
+                    const value = e.currentTarget.value;
+                    editor.update((d) =>
+                      editSegment(d, ex.id, set.id, g.id, 'weight', value, Date.now()),
+                    );
+                  }}
+                />
+                <StepButton
+                  label={`${what}: ${stepSize} ${ex.unit} more`}
+                  onStep={() => step(g.id, weightFallback, stepSize)}
+                >
+                  +
+                </StepButton>
+              </div>
+              <span class="unit">{ex.unit}</span>
+              {gi > 0 && (
+                <button
+                  type="button"
+                  class="icon-button tiny"
+                  aria-label={`Remove drop ${gi}`}
+                  onClick={() => removeDrop(g.id)}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          );
+        })}
+        <div class="set-footer">
+          <button
+            type="button"
+            class="link small"
+            onClick={() => editor.update((d) => addSegment(d, ex.id, set.id))}
+          >
+            + drop
+          </button>
+          <span class="spacer" />
+          <button
+            type="button"
+            class={`icon-button tiny ${showDetails ? 'active' : ''}`}
+            aria-label={`Set ${index + 1} details`}
+            aria-expanded={showDetails}
+            onClick={() => setShowDetails((s) => !s)}
+          >
+            ⓘ
+          </button>
+          <button
+            type="button"
+            class="icon-button tiny"
+            aria-label={`Remove set ${index + 1}`}
+            onClick={removeThisSet}
+          >
+            🗑
+          </button>
+        </div>
         {showDetails && (
           <p class="set-details">
             Started {clockTime(set.startedAt)}
@@ -240,25 +298,57 @@ function SetRow({ editor, exercise: ex, set, index, previous, timing }: SetRowPr
           </p>
         )}
       </div>
-      <div class="set-actions">
-        <button
-          type="button"
-          class={`icon-button tiny ${showDetails ? 'active' : ''}`}
-          aria-label={`Set ${index + 1} details`}
-          aria-expanded={showDetails}
-          onClick={() => setShowDetails((s) => !s)}
-        >
-          ⓘ
-        </button>
-        <button
-          type="button"
-          class="icon-button tiny"
-          aria-label={`Remove set ${index + 1}`}
-          onClick={removeThisSet}
-        >
-          ✕
-        </button>
-      </div>
     </li>
+  );
+}
+
+/** Wait this long before a held − / + starts repeating, then repeat at this interval. */
+const HOLD_DELAY_MS = 450;
+const HOLD_REPEAT_MS = 110;
+
+/**
+ * A − / + button that steps once per tap and keeps stepping while held. Pointer presses
+ * don't take focus, so the on-screen keyboard stays as it was.
+ */
+function StepButton({
+  label,
+  onStep,
+  children,
+}: {
+  label: string;
+  onStep: () => void;
+  children: ComponentChildren;
+}) {
+  const delay = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const repeat = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+  const stop = () => {
+    clearTimeout(delay.current);
+    clearInterval(repeat.current);
+  };
+  useEffect(() => stop, []);
+  return (
+    <button
+      type="button"
+      class="step"
+      aria-label={label}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        onStep();
+        stop();
+        delay.current = setTimeout(() => {
+          repeat.current = setInterval(onStep, HOLD_REPEAT_MS);
+        }, HOLD_DELAY_MS);
+      }}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onContextMenu={(e) => e.preventDefault()}
+      // Keyboard activation (Enter/Space) arrives as a click with detail 0.
+      onClick={(e) => {
+        if (e.detail === 0) onStep();
+      }}
+    >
+      {children}
+    </button>
   );
 }

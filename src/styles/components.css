@@ -410,7 +410,7 @@ select:focus {
 }
 .set {
   display: grid;
-  grid-template-columns: 1.6rem 1fr auto;
+  grid-template-columns: 1.4rem 1fr;
   align-items: start;
   gap: 0.4rem;
   padding: 0.4rem;
@@ -438,12 +438,57 @@ select:focus {
   gap: 0.35rem;
 }
 .segment input {
-  width: 4.2rem;
+  width: 3rem;
+  padding: 0 0.3rem;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.segment input.weight {
+.segment input.duration {
   width: 5rem;
+}
+.segment input.weight {
+  width: 4.2rem;
+}
+.segment .stepper input.weight {
+  width: 3.6rem;
+  border-radius: 0;
+  border-right: 0;
+  border-left: 0;
+}
+.stepper {
+  display: inline-flex;
+}
+.step {
+  width: 38px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--accent);
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation; /* no double-tap zoom on fast repeated taps */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.step:first-child {
+  border-radius: 10px 0 0 10px;
+}
+.step:last-child {
+  border-radius: 0 10px 10px 0;
+}
+.step:active {
+  background: var(--border);
+}
+.set-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.set-footer .spacer {
+  flex: 1;
 }
 .segment .at,
 .segment .unit {
@@ -452,7 +497,7 @@ select:focus {
 }
 .set-actions {
   display: flex;
-  padding-top: 0.35rem;
+  align-items: center;
 }
 .link.small {
   justify-self: start;

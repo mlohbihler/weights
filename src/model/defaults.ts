@@ -49,3 +49,21 @@ export function defaultSetWeight(exercise: WeightExerciseDraft, last?: LastUse):
   }
   return last && last.unit === exercise.unit ? String(last.maxWeight) : '';
 }
+
+/**
+ * The weight after one tap of − or +: `current` (or `fallback` when the field is empty,
+ * e.g. the placeholder from the previous drop) moved by `delta`, never below 0. A value
+ * off the step grid snaps to the next grid point in that direction first, so 122 − 5
+ * gives 120, not 117.
+ */
+export function stepWeight(current: string, fallback: string, delta: number): string {
+  const base = parseAmount(current) ?? parseAmount(fallback) ?? 0;
+  const step = Math.abs(delta);
+  const onGrid = Math.abs(base / step - Math.round(base / step)) < 1e-9;
+  const next = onGrid
+    ? base + delta
+    : delta > 0
+      ? Math.ceil(base / step) * step
+      : Math.floor(base / step) * step;
+  return String(Math.max(0, Math.round(next * 1000) / 1000));
+}

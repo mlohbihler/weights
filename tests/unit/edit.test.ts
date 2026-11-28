@@ -42,6 +42,14 @@ describe('edit helpers', () => {
     expect(sets(d)[1]).not.toHaveProperty('endedAt');
   });
 
+  it('changing only the weight does not record the set end', () => {
+    let d = withSets();
+    const seg = sets(d)[0]?.segments[0]?.id ?? '';
+    d = editSegment(d, 'e', 's1', seg, 'weight', '120', 5000);
+    expect(sets(d)[0]).toMatchObject({ segments: [{ weight: '120' }] });
+    expect(sets(d)[0]).not.toHaveProperty('endedAt');
+  });
+
   it('adds a drop segment', () => {
     const d = addSegment(withSets(), 'e', 's2');
     expect(sets(d)[1]?.segments).toHaveLength(2);

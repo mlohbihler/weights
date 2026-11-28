@@ -5,3 +5,9 @@ import type { Unit } from '../model/types';
  * milestone 8 (Settings screen); fixed for now.
  */
 export const DEFAULT_UNIT: Unit = 'kg';
+
+/**
+ * How much one tap of the weight − / + buttons changes the weight. Becomes a setting
+ * in milestone 8.
+ */
+export const WEIGHT_STEP: Record<Unit, number> = { kg: 5, lb: 5 };

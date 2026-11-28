@@ -76,8 +76,9 @@ export function addSegment(d: WorkoutDraft, exerciseId: string, setId: string): 
 }
 
 /**
- * Typing into a segment field. The first entry in a set also records the set's end
- * time (recordSetEntry).
+ * Typing into a segment field. The first reps entry in a set records the set's end time
+ * (recordSetEntry). Weight changes don't: the weight is usually adjusted while setting
+ * up, before lifting, so it says nothing about when the set was done.
  */
 export function editSegment(
   d: WorkoutDraft,
@@ -88,17 +89,15 @@ export function editSegment(
   value: string,
   now: number,
 ): WorkoutDraft {
-  return mapSet(d, exerciseId, setId, (s) =>
-    recordSetEntry(
-      {
-        ...s,
-        segments: s.segments.map((g): SegmentDraft =>
-          g.id === segmentId ? { ...g, [field]: value } : g,
-        ),
-      },
-      now,
-    ),
-  );
+  return mapSet(d, exerciseId, setId, (s) => {
+    const edited = {
+      ...s,
+      segments: s.segments.map((g): SegmentDraft =>
+        g.id === segmentId ? { ...g, [field]: value } : g,
+      ),
+    };
+    return field === 'reps' ? recordSetEntry(edited, now) : edited;
+  });
 }
 
 export function removeExercise(d: WorkoutDraft, exerciseId: string): Removal {

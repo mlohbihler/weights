@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SetDraft, WeightExerciseDraft } from '../../src/model/draft';
 import { recordSetEntry, startSet } from '../../src/model/draft';
-import { applyLastUse, chooseUnit, defaultSetWeight } from '../../src/model/defaults';
+import { applyLastUse, chooseUnit, defaultSetWeight, stepWeight } from '../../src/model/defaults';
 import { formatMs, setTimings } from '../../src/model/setTiming';
 
 describe('set flow', () => {
@@ -121,5 +121,27 @@ describe('setTimings', () => {
   it('formats milliseconds as m:ss', () => {
     expect(formatMs(105_400)).toBe('1:45');
     expect(formatMs(3_723_000)).toBe('1:02:03');
+  });
+});
+
+describe('stepWeight', () => {
+  it('steps down and up from the current weight', () => {
+    expect(stepWeight('130', '', -5)).toBe('125');
+    expect(stepWeight(stepWeight('130', '', -5), '', -5)).toBe('120');
+    expect(stepWeight('120', '', 5)).toBe('125');
+  });
+
+  it('snaps an off-grid weight to the grid first', () => {
+    expect(stepWeight('122', '', -5)).toBe('120');
+    expect(stepWeight('122', '', 5)).toBe('125');
+    expect(stepWeight('52.5', '', 5)).toBe('55');
+    expect(stepWeight('52.5', '', 2.5)).toBe('55');
+  });
+
+  it('starts from the fallback when the field is empty, and never goes below 0', () => {
+    expect(stepWeight('', '110', -5)).toBe('105');
+    expect(stepWeight('', '', 5)).toBe('5');
+    expect(stepWeight('3', '', -5)).toBe('0');
+    expect(stepWeight('0', '', -5)).toBe('0');
   });
 });
