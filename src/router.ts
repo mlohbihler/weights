@@ -4,12 +4,17 @@ export type Route =
   | { name: 'history' }
   | { name: 'newWorkout' }
   | { name: 'workout'; id: string }
+  | { name: 'settings' }
   | { name: 'notFound' };
 
-/** Hash routes: '#/', '#/workout/new', '#/workout/<id>'. Hash routing needs no server fallback. */
+/**
+ * Hash routes: '#/', '#/workout/new', '#/workout/<id>', '#/settings'. Hash routing needs
+ * no server fallback.
+ */
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, '') || '/';
   if (path === '/') return { name: 'history' };
+  if (path === '/settings') return { name: 'settings' };
   if (path === '/workout/new') return { name: 'newWorkout' };
   const m = /^\/workout\/([\w-]+)$/.exec(path);
   if (m?.[1]) return { name: 'workout', id: m[1] };

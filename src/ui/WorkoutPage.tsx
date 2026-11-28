@@ -71,7 +71,7 @@ export function WorkoutPage({ id }: { id?: string }) {
   if (notFound) {
     return (
       <section class="empty">
-        <h2>Workout not found</h2>
+        <h1>Workout not found</h1>
         <p>It may have been deleted.</p>
         <a class="button" href="#/">
           Back to workouts
@@ -79,6 +79,6 @@ export function WorkoutPage({ id }: { id?: string }) {
       </section>
     );
   }
-  if (!editor) return <p class="status">Loading…</p>;
+  if (!editor) return <p class="status delayed">Loading…</p>;
   return <Editor editor={editor} />;
 }

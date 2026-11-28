@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDb } from '../../src/db/instance';
 import { saveWorkout } from '../../src/db/workouts';
 import type { WorkoutDraft } from '../../src/model/draft';
 import type { ExerciseName } from '../../src/model/types';
 import { toDraft } from '../../src/model/validate';
 import { createEditor, type Editor } from '../../src/state/editor';
+import { DEFAULT_SETTINGS, settings } from '../../src/state/settings';
 import { ExerciseItem } from '../../src/ui/ExerciseItem';
 import { Toast } from '../../src/ui/Toast';
 import { dismissToast } from '../../src/ui/toastStore';
@@ -176,6 +177,31 @@ describe('set rows', () => {
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
   });
 
+  it('arrow keys move through the menu; Escape returns focus to the set number', async () => {
+    const items = await openMenu(0);
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(items[1]);
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}');
+    expect(document.activeElement).toBe(items[3]); // wrapped round to Cancel
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(document.activeElement).toBe(
+      within(row(0)).getByRole('button', { name: 'Set 1 options' }),
+    );
+  });
+
+  it('from the keyboard, Enter on the set number opens the menu and Cancel returns', async () => {
+    const number = within(row(0)).getByRole('button', { name: 'Set 1 options' });
+    number.focus();
+    await userEvent.keyboard('{Enter}');
+    const menu = await screen.findByRole('menu', { name: 'Set 1 options' });
+    expect(screen.queryByRole('status')).toBeNull(); // no "press and hold" hint
+    expect(document.activeElement).toBe(within(menu).getAllByRole('menuitem')[0]);
+    await userEvent.keyboard('{End}{Enter}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(document.activeElement).toBe(number);
+  });
+
   it('stepping reps records the set end; stepping weight does not', async () => {
     await userEvent.click(within(row(1)).getByRole('button', { name: 'Set 2: 5 kg less' }));
     await waitFor(() => expect(sets()[1]?.segments[0]?.weight).toBe('95'));
@@ -303,5 +329,77 @@ describe('type defaults', () => {
     await waitFor(() => expect(editor.draft.value.exercises[0]?.type).toBe('cardio'), {
       timeout: 1500,
     });
+  });
+});
+
+describe('settings', () => {
+  afterEach(() => {
+    settings.value = { ...DEFAULT_SETTINGS };
+  });
+
+  it('− / + change the weight by the step set for the unit', async () => {
+    settings.value = { ...DEFAULT_SETTINGS, weightStep: { kg: 2.5, lb: 5 } };
+    editor = createEditor(await getDb(), twoSets(), { existing: false });
+    render(<Harness editor={editor} />);
+    await userEvent.click(within(row(1)).getByRole('button', { name: 'Set 2: 2.5 kg less' }));
+    await waitFor(() => expect(sets()[1]?.segments[0]?.weight).toBe('95'));
+    await userEvent.click(within(row(1)).getByRole('button', { name: 'Set 2: 2.5 kg more' }));
+    await waitFor(() => expect(sets()[1]?.segments[0]?.weight).toBe('97.5'));
+  });
+
+  it('an exercise never logged before takes the default unit from settings', async () => {
+    settings.value = { ...DEFAULT_SETTINGS, defaultUnit: 'lb' };
+    editor = createEditor(
+      await getDb(),
+      {
+        id: 'w',
+        date: '2026-11-27',
+        startTime: '18:00',
+        endTime: '',
+        exercises: [{ id: 'e', name: '', type: 'weights', unit: 'kg', sets: [] }],
+      },
+      { existing: false },
+    );
+    render(<Harness editor={editor} />);
+    await userEvent.type(screen.getByRole('combobox', { name: 'Exercise name' }), 'Hack squat');
+    await waitFor(() => expect(editor.draft.value.exercises[0]).toMatchObject({ unit: 'lb' }), {
+      timeout: 1500,
+    });
+  });
+});
+
+describe('type toggle', () => {
+  function fresh(): WorkoutDraft {
+    return {
+      id: 'w',
+      date: '2026-11-27',
+      startTime: '18:00',
+      endTime: '',
+      exercises: [{ id: 'e', name: '', type: 'weights', unit: 'kg', sets: [] }],
+    };
+  }
+  const radio = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name });
+
+  it('is a radio group; picking Cardio switches the exercise and keeps focus on it', async () => {
+    editor = createEditor(await getDb(), fresh(), { existing: false });
+    render(<Harness editor={editor} />);
+    expect(screen.getByRole('radiogroup', { name: 'Exercise type' })).toBeTruthy();
+    expect(radio('Weights').checked).toBe(true);
+    await userEvent.click(radio('Cardio'));
+    await waitFor(() =>
+      expect(editor.draft.value.exercises[0]).toMatchObject({ type: 'cardio', typeChosen: true }),
+    );
+    expect(radio('Cardio').checked).toBe(true);
+    // The cardio card replaced the weights card; focus moved to its toggle.
+    await waitFor(() => expect(document.activeElement).toBe(radio('Cardio')));
+  });
+
+  it('tapping the type already selected still counts as choosing it', async () => {
+    editor = createEditor(await getDb(), fresh(), { existing: false });
+    render(<Harness editor={editor} />);
+    await userEvent.click(radio('Weights'));
+    await waitFor(() =>
+      expect(editor.draft.value.exercises[0]).toMatchObject({ type: 'weights', typeChosen: true }),
+    );
   });
 });

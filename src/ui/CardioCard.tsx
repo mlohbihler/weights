@@ -10,6 +10,7 @@ import { formatDuration, parseAmount, parseDuration } from '../model/parse';
 import type { ExerciseName } from '../model/types';
 import type { Editor } from '../state/editor';
 import { Combobox } from './Combobox';
+import { Icon } from './Icon';
 import { showToast } from './toastStore';
 import { TypeToggle } from './TypeToggle';
 
@@ -67,7 +68,7 @@ export function CardioCard({ editor, exercise: ex, names, onNamesOpen, onPickNam
           aria-label="Remove exercise"
           onClick={remove}
         >
-          ✕
+          <Icon name="close" size={18} />
         </button>
       </div>
       <TypeToggle editor={editor} exercise={ex} />
@@ -78,7 +79,7 @@ export function CardioCard({ editor, exercise: ex, names, onNamesOpen, onPickNam
             const prev = ex.intervals[i - 1];
             const complete = parseDuration(iv.duration) !== null && parseAmount(iv.value) !== null;
             return (
-              <li key={iv.id} class={`set ${complete ? '' : 'incomplete'}`}>
+              <li key={iv.id} class={`set interval ${complete ? '' : 'incomplete'}`}>
                 <span class="set-number" aria-hidden="true">
                   {i + 1}
                 </span>
@@ -128,7 +129,7 @@ export function CardioCard({ editor, exercise: ex, names, onNamesOpen, onPickNam
                     aria-label={`Remove interval ${i + 1}`}
                     onClick={() => removeRow(iv.id, i)}
                   >
-                    ✕
+                    <Icon name="close" size={16} />
                   </button>
                 </div>
               </li>

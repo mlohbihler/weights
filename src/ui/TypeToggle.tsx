@@ -2,32 +2,42 @@ import type { ExerciseDraft } from '../model/draft';
 import { changeType, isFresh, mapExercise } from '../model/edit';
 import type { ExerciseType } from '../model/types';
 import type { Editor } from '../state/editor';
-import { DEFAULT_UNIT } from '../state/settings';
+import { settings } from '../state/settings';
+import { Segmented } from './Segmented';
+
+const TYPES = [
+  { value: 'weights', label: 'Weights' },
+  { value: 'cardio', label: 'Cardio' },
+] as const satisfies readonly { value: ExerciseType; label: string }[];
 
 /**
  * Weights / Cardio switch for an exercise. Only shown while nothing has been entered
- * into it, since switching would otherwise throw entered data away.
+ * into it, since switching would otherwise throw entered data away. Picking a type (even
+ * the current one) stops a known name from changing it.
  */
 export function TypeToggle({ editor, exercise }: { editor: Editor; exercise: ExerciseDraft }) {
   if (!isFresh(exercise)) return null;
-  const pick = (type: ExerciseType) =>
-    editor.update((d) =>
-      mapExercise(d, exercise.id, (e) => changeType(e, type, DEFAULT_UNIT, true)),
-    );
   return (
-    <div class="type-toggle" role="radiogroup" aria-label="Exercise type">
-      {(['weights', 'cardio'] as const).map((type) => (
-        <button
-          key={type}
-          type="button"
-          role="radio"
-          aria-checked={exercise.type === type}
-          class={exercise.type === type ? 'selected' : ''}
-          onClick={() => pick(type)}
-        >
-          {type === 'weights' ? 'Weights' : 'Cardio'}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      class="type-toggle"
+      label="Exercise type"
+      options={TYPES}
+      value={exercise.type}
+      onPick={(type) => {
+        const card = `[data-exercise-id="${exercise.id}"]`;
+        const hadFocus = document.activeElement?.closest(`${card} .type-toggle`) != null;
+        editor.update((d) =>
+          mapExercise(d, exercise.id, (e) => changeType(e, type, settings.value.defaultUnit, true)),
+        );
+        // A new type replaces the whole card; keep keyboard focus on the toggle.
+        if (hadFocus) {
+          requestAnimationFrame(() =>
+            document
+              .querySelector<HTMLInputElement>(`${card} .type-toggle input[value="${type}"]`)
+              ?.focus(),
+          );
+        }
+      }}
+    />
   );
 }

@@ -80,6 +80,8 @@ describe('parseRoute', () => {
     ['#/', { name: 'history' }],
     ['#/workout/new', { name: 'newWorkout' }],
     ['#/workout/3f2c-ab', { name: 'workout', id: '3f2c-ab' }],
+    ['#/settings', { name: 'settings' }],
+    ['#/settings/x', { name: 'notFound' }],
     ['#/nope', { name: 'notFound' }],
   ])('%j', (hash, expected) => expect(parseRoute(hash)).toEqual(expected));
 });

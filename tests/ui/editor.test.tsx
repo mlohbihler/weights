@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+import { render, screen, waitFor, within } from '@testing-library/preact';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getDb } from '../../src/db/instance';
+import { openWeightsDb } from '../../src/db/schema';
+import { saveWorkout } from '../../src/db/workouts';
+import type { WorkoutData } from '../../src/model/types';
+import { toDraft } from '../../src/model/validate';
+import { createEditor, type Editor as EditorStore } from '../../src/state/editor';
+import { DEFAULT_SETTINGS, settings } from '../../src/state/settings';
+import { Editor } from '../../src/ui/Editor';
+
+const workout: WorkoutData = {
+  id: 'w',
+  date: '2026-11-27',
+  startTime: '18:00',
+  exercises: [{ id: 'e', name: 'Squat', type: 'weights', unit: 'kg', sets: [] }],
+};
+
+let editor: EditorStore;
+beforeEach(async () => {
+  const db = await getDb();
+  await db.clear('workouts');
+  await db.clear('exerciseNames');
+  await saveWorkout(db, workout);
+  editor = createEditor(db, toDraft(workout), { existing: true });
+});
+afterEach(async () => {
+  settings.value = { ...DEFAULT_SETTINGS };
+  await editor.dispose({ save: false });
+});
+
+const menuButton = () => screen.getByRole('button', { name: 'Workout options' });
+
+describe('workout menu', () => {
+  it('opens with focus on its item; Escape closes it and refocuses the button', async () => {
+    render(<Editor editor={editor} />);
+    await userEvent.click(menuButton());
+    const menu = await screen.findByRole('menu', { name: 'Workout options' });
+    expect(document.activeElement).toBe(within(menu).getByRole('menuitem'));
+    expect(menuButton().getAttribute('aria-expanded')).toBe('true');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(menuButton());
+  });
+
+  it('pressing the button again, or anywhere else, closes it', async () => {
+    render(<Editor editor={editor} />);
+    await userEvent.click(menuButton());
+    await screen.findByRole('menu');
+    await new Promise((r) => setTimeout(r, 0)); // the outside listener is attached next tick
+    await userEvent.click(menuButton());
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    await userEvent.click(menuButton());
+    await screen.findByRole('menu');
+    await new Promise((r) => setTimeout(r, 0));
+    await userEvent.click(screen.getByLabelText('Date'));
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('Delete… closes the menu and asks for confirmation', async () => {
+    render(<Editor editor={editor} />);
+    await userEvent.click(menuButton());
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete workout…' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Delete workout?' })).toBeTruthy();
+  });
+});
+
+describe('editor', () => {
+  it('the page heading is the workout day', () => {
+    render(<Editor editor={editor} />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Fri, Nov 27');
+    expect(screen.getByRole('link', { name: 'Back to workouts' }).getAttribute('href')).toBe('#/');
+  });
+
+  it('+ Add exercise uses the default unit from settings', async () => {
+    settings.value = { ...DEFAULT_SETTINGS, defaultUnit: 'lb' };
+    render(<Editor editor={editor} />);
+    await userEvent.click(screen.getByRole('button', { name: '+ Add exercise' }));
+    const units = screen.getAllByRole<HTMLSelectElement>('combobox', { name: 'Unit' });
+    expect(units.map((u) => u.value)).toEqual(['kg', 'lb']);
+  });
+
+  it('announces a failed save, but not every routine one', async () => {
+    const db = await openWeightsDb(`test-${crypto.randomUUID()}`);
+    const failing = createEditor(db, toDraft(workout), { existing: true });
+    render(<Editor editor={failing} />);
+    const announcer = screen.getByRole('status');
+    expect(announcer.textContent).toBe('');
+
+    failing.update((d) => ({ ...d, startTime: '18:05' }));
+    await failing.flush();
+    expect(screen.getByText('Saved ✓')).toBeTruthy();
+    expect(announcer.textContent).toBe('');
+
+    db.close(); // the next save throws
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      failing.update((d) => ({ ...d, startTime: '18:10' }));
+      await failing.flush();
+      await waitFor(() => expect(announcer.textContent).toBe("Couldn't save the workout"));
+      expect(screen.getByText("Couldn't save")).toBeTruthy();
+    } finally {
+      error.mockRestore();
+      await failing.dispose({ save: false });
+    }
+  });
+});

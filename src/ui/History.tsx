@@ -10,6 +10,8 @@ import {
   summarizeWorkout,
 } from '../model/format';
 import type { Workout } from '../model/types';
+import { Icon } from './Icon';
+import { PageHeader } from './PageHeader';
 
 /** Start loading the next page when the end of the list is this close to the viewport. */
 const PRELOAD_MARGIN_PX = 600;
@@ -65,20 +67,32 @@ export function History() {
     return () => observer.disconnect();
   }, [status, loadMore]);
 
+  const header = (
+    <PageHeader title="Weights" large>
+      <a class="icon-button" href="#/settings" aria-label="Settings">
+        <Icon name="settings" />
+      </a>
+    </PageHeader>
+  );
+
   if (status === 'done' && workouts.length === 0) {
     return (
-      <section class="empty">
-        <h2>No workouts yet</h2>
-        <p>Your workouts will be listed here, newest first.</p>
-        <a class="button primary" href="#/workout/new">
-          Start your first workout
-        </a>
-      </section>
+      <>
+        {header}
+        <section class="empty">
+          <h2>No workouts yet</h2>
+          <p>Your workouts will be listed here, newest first.</p>
+          <a class="button primary" href="#/workout/new">
+            Start your first workout
+          </a>
+        </section>
+      </>
     );
   }
 
   return (
     <>
+      {header}
       <section class="history" aria-busy={status === 'loading'}>
         {groupByMonth(workouts).map((group) => (
           <section key={group.key} class="month" aria-label={formatMonth(`${group.key}-01`)}>
@@ -93,7 +107,7 @@ export function History() {
           </section>
         ))}
         <div ref={sentinel} class="sentinel" aria-hidden="true" />
-        {status === 'loading' && <p class="status">Loading…</p>}
+        {status === 'loading' && <p class="status delayed">Loading…</p>}
         {status === 'error' && (
           <p class="status error">
             Couldn't load workouts.{' '}
@@ -103,8 +117,8 @@ export function History() {
           </p>
         )}
       </section>
-      <a class="fab" href="#/workout/new" aria-label="New workout">
-        <span aria-hidden="true">+</span> New workout
+      <a class="fab" href="#/workout/new">
+        <Icon name="plus" size={20} /> New workout
       </a>
     </>
   );

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
 import { listNames } from '../db/names';
 import { deleteWorkout } from '../db/workouts';
@@ -9,14 +9,17 @@ import { formatDay, formatTimeRange } from '../model/format';
 import { isValidDate, isValidTime } from '../model/time';
 import type { ExerciseName } from '../model/types';
 import type { Editor as EditorStore, SaveStatus } from '../state/editor';
-import { DEFAULT_UNIT } from '../state/settings';
+import { settings } from '../state/settings';
 import { navigate } from '../router';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ExerciseItem } from './ExerciseItem';
+import { Icon } from './Icon';
+import { Menu } from './Menu';
+import { PageHeader } from './PageHeader';
 
 const STATUS_TEXT: Record<SaveStatus, string> = {
   new: 'Not saved yet',
-  incomplete: 'Not saved: needs a named exercise',
+  incomplete: 'Not saved: needs a date and start time',
   saving: 'Saving…',
   saved: 'Saved ✓',
   error: "Couldn't save",
@@ -41,51 +44,60 @@ export function Editor({ editor }: { editor: EditorStore }) {
   }
 
   const status = editor.status.value;
+  const menuButton = useRef<HTMLButtonElement>(null);
+  function closeMenu(returnFocus: boolean) {
+    setMenuOpen(false);
+    if (returnFocus) menuButton.current?.focus();
+  }
 
   return (
     <article class="workout">
-      <header class="workout-header">
-        <a class="back" href="#/" aria-label="Back to workouts">
-          ‹
-        </a>
-        <div class="workout-title">
-          <h2>{isValidDate(d.date) ? formatDay(d.date) : 'Workout'}</h2>
-          <p class={`save-status ${status}`} aria-live="polite">
-            {STATUS_TEXT[status]}
-          </p>
-        </div>
+      <PageHeader
+        title={isValidDate(d.date) ? formatDay(d.date) : 'Workout'}
+        back
+        subtitle={<p class={`save-status ${status}`}>{STATUS_TEXT[status]}</p>}
+      >
         {editor.persisted.value && (
           <div class="menu">
             <button
+              ref={menuButton}
               type="button"
               class="icon-button"
-              aria-label="Workout menu"
+              aria-label="Workout options"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((o) => !o)}
             >
-              ⋯
+              <Icon name="more" />
             </button>
             {menuOpen && (
-              <ul class="menu-list" role="menu">
-                <li role="none">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    class="danger-text"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setConfirming(true);
-                    }}
-                  >
-                    Delete workout…
-                  </button>
-                </li>
-              </ul>
+              <Menu
+                label="Workout options"
+                class="menu-list"
+                anchor={menuButton}
+                onClose={closeMenu}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="danger-text"
+                  onClick={() => {
+                    // Focus the menu button first: the dialog returns focus there on close.
+                    closeMenu(true);
+                    setConfirming(true);
+                  }}
+                >
+                  Delete workout…
+                </button>
+              </Menu>
             )}
           </div>
         )}
-      </header>
+      </PageHeader>
+      {/* Autosave runs on every edit, so only failures are announced to screen readers. */}
+      <p class="visually-hidden" role="status">
+        {status === 'error' ? "Couldn't save the workout" : ''}
+      </p>
 
       <div class="when">
         <label>
@@ -127,7 +139,9 @@ export function Editor({ editor }: { editor: EditorStore }) {
       <button
         type="button"
         class="button add-exercise"
-        onClick={() => editor.update((x) => addExercise(x, newWeightExercise(DEFAULT_UNIT)))}
+        onClick={() =>
+          editor.update((x) => addExercise(x, newWeightExercise(settings.value.defaultUnit)))
+        }
       >
         + Add exercise
       </button>
@@ -169,6 +183,7 @@ function WorkoutEnd({ editor }: { editor: EditorStore }) {
           type="button"
           class="button primary end"
           disabled={!editor.persisted.value}
+          aria-describedby={editor.persisted.value ? undefined : 'end-hint'}
           onClick={() => {
             editor.update((x) => endWorkout(x, new Date()));
             setNow(Date.now());
@@ -177,7 +192,11 @@ function WorkoutEnd({ editor }: { editor: EditorStore }) {
         >
           End workout
         </button>
-        {!editor.persisted.value && <p class="hint">Add an exercise to start the workout.</p>}
+        {!editor.persisted.value && (
+          <p id="end-hint" class="hint">
+            Add an exercise to start the workout.
+          </p>
+        )}
       </div>
     );
   }

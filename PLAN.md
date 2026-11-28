@@ -104,7 +104,7 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
    - Weights: numbered set rows. Only the latest set shows editing controls (`[reps] at [weight]` steppers and **+ drop**); once a new set is started, earlier sets collapse to a compact read-only line ("8 at 110 ↓ 4 at 97.5 kg"). **Long-press** a set (or right-click; keyboard: Enter on the set number) for its options menu: **Edit set** (reopens an earlier set, with a **Done** link; starting a new set closes it again), **Remove drop N**, **Delete set**, Cancel. A plain tap on the set number explains the long press. There are no delete icons on set rows, so a stray tap can't remove anything.
      - A new exercise has no sets. The **Start set** button (big, at the foot of the exercise card) adds a row and records its start time, so you press it as you begin lifting.
      - **Weight default** (`defaultSetWeight`): the new row's weight is pre-filled. For the first set of an exercise it's the heaviest weight from the last earlier workout that had this exercise (`findLastUse`, looked up once when the exercise is named; skipped if that workout used the other unit). For later sets it's the lowest weight in the previous set, i.e. the last drop. Reps start empty, with the previous set's reps as a placeholder.
-     - **Adjusting reps and weight:** both fields have − and + either side. Reps step by 1 (never below 1); weight steps by 5 (kg or lb; a setting in M8), snapping an off-grid value to the grid first (122 − 5 → 120). An empty field steps from its placeholder (the previous set's reps; the drop above's weight). Press and hold repeats. The buttons don't take focus, so the keyboard doesn't pop up. Stepping reps counts as a reps entry. The unit is shown in the exercise header (and the empty weight's placeholder) rather than on every row, to fit a 375px screen.
+     - **Adjusting reps and weight:** both fields have − and + either side. Reps step by 1 (never below 1); weight steps by the weight step in Settings for the exercise's unit (5 kg / 5 lb by default), snapping an off-grid value to the grid first (122 − 5 → 120). An empty field steps from its placeholder (the previous set's reps; the drop above's weight). Press and hold repeats. The buttons don't take focus, so the keyboard doesn't pop up. Stepping reps counts as a reps entry. The unit is shown in the exercise header (and the empty weight's placeholder) rather than on every row, to fit a 375px screen.
      - Typing reps records the set's end time.
      - **Details:** the times are hidden by default. A small ⓘ toggle on each set row shows its details: start and end times (`HH:mm:ss`), set duration (start → end), and rest (previous set's end → this start), for example "Started 18:42:10 · Entered 18:42:51 · Set 0:41 · Rest 1:45". Read-only in v1.
      - Rest is measured within an exercise; the first set of an exercise shows no rest.
@@ -115,7 +115,12 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
      - The window is worked out from the stored `endedAt`, so it survives a reload or the app being closed. A timer hides Resume when the window runs out.
      - After the window, the end time shows as a normal time field. It can be corrected by hand but not un-ended.
      - Ending doesn't lock the workout: exercises can still be edited afterwards.
-3. **Settings** (`#/settings`, small): default unit for exercises that have never been used, and the weight step for − / + per unit (default 5 kg / 5 lb). (JSON export/import is deferred to a later version.)
+3. **Settings** (`#/settings`, small; the gear at the top right of the workout list):
+   - **Default unit** (kg | lb) for exercises that have never been logged; the others keep the unit they were last logged in.
+   - **Weight step** per unit for − / + (default 5 kg / 5 lb), picked from common increments (kg: 0.5, 1, 1.25, 2, 2.5, 5, 10; lb: 1, 1.25, 2.5, 5, 10, 15, 20).
+   - **About:** version and build date, the number of workouts stored, and a note that they exist only in this browser.
+   - Saved in `localStorage` (`weights:settings`, prefixed because serotonin.ai is shared with other apps): a few bytes every screen needs at startup, read synchronously. Each field falls back to its default on its own if missing or damaged, and a change in another tab applies straight away (`storage` event).
+   - (JSON export/import is deferred to a later version.)
 
 **Combo box:** a small custom accessible combobox (ARIA 1.2 pattern) that filters previous names by substring, sorts them by recency, and accepts any new text. Picking a known name pre-fills its last type. **Unit default** (`applyLastUse`): a weights exercise takes the unit from its last use (the most recent earlier workout with sets of it, via `findLastUse`), or the settings default if it has never been used. It stops applying once the user picks a unit or the exercise has sets. Suggestions refresh each time the list opens, so names saved earlier in the same workout appear.
 
@@ -124,7 +129,15 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
 - **Workouts** are rarely deleted, so deleting one needs confirmation. The delete button sits in the workout editor's menu (not on the history list, to avoid accidents) and opens a dialog: "Delete workout from Fri 27 Nov, 18:00? This can't be undone." with **Cancel** focused by default and a red **Delete**. The workout is then removed permanently.
 - **Exercises, sets, drops and intervals** inside a workout are deleted straight away with an **Undo** toast (about 5 s). Sets and drops are only deletable from the long-press menu, so they can't be removed by an accidental tap; exercises and cardio intervals still have a ✕.
 
-**Look:** mobile-first single column, CSS custom properties for theming, automatic dark mode (`prefers-color-scheme`), the system font stack, 44 px touch targets, numeric keyboards (`inputmode="numeric"` / `"decimal"`), and no external fonts or CDNs so everything works offline.
+**Look:** mobile-first single column, CSS custom properties for theming, automatic dark mode (`prefers-color-scheme`, with the browser/status-bar `theme-color` matching the page in each scheme), the system font stack, 44 px touch targets (36 px for small text buttons such as **+ drop**), numeric keyboards (`inputmode="numeric"` / `"decimal"`), small inline SVG line icons (back, options, close, info, settings, plus) rather than text symbols, and no external fonts or CDNs so everything works offline. Entered numbers are bold; placeholders (often the previous set's value) are regular weight in the muted colour, which is readable (≥ 4.5:1) but clearly not an entry.
+
+**Accessibility:**
+
+- Every screen has one `h1` in a shared header (`PageHeader`). On arriving at a screen, if the old screen took focus with it, focus moves to the new `h1` so screen readers announce it, and the document title names the screen ("Settings · Weights").
+- Menus (workout ⋯ and the set long-press menu) follow the ARIA menu pattern: focus moves into the menu, Up / Down / Home / End move between items, Escape closes it and returns focus to the button that opened it, and a press outside or tabbing away closes it.
+- Two-way choices (exercise type, default unit) are native radio buttons styled as a segmented control, so arrow keys work. When a new type replaces the exercise card, focus stays on the toggle.
+- Autosave status is visible but not announced on every save; only a failed save is announced (a `role="status"` region).
+- Inputs show a 2 px focus ring; other controls a 3 px outline (`:focus-visible`). Forced-colours mode keeps selected and bordered elements visible. "Loading…" only appears if loading takes more than 400 ms, so quick loads don't flash.
 
 ## 6. Offline & updates
 
@@ -163,7 +176,7 @@ weights/
       format.ts        # day/month labels, time range, one-line summary, month grouping
     state/
       editor.ts        # draft signal + debounced, serialised autosave; flush on hide/leave
-      settings.ts      # DEFAULT_UNIT (becomes a setting in M8)
+      settings.ts      # settings signal (default unit, weight steps), saved in localStorage
     ui/                # Preact components
       ExerciseItem.tsx # picks the card by type; name-based type default
       CardioCard.tsx
@@ -175,7 +188,11 @@ weights/
       Combobox.tsx     # name field + suggestions (filterNames.ts in model/)
       Toast.tsx        # undo + update banner (store in toastStore.ts)
       ConfirmDialog.tsx # <dialog>-based confirm for deleting a workout
-      Settings.tsx
+      Settings.tsx     # #/settings
+      PageHeader.tsx   # back link, h1 (focused on arrival), actions; sets the document title
+      Menu.tsx         # popup menu (ARIA menu pattern), used by the workout and set menus
+      Segmented.tsx    # segmented control built from native radios
+      Icon.tsx         # inline SVG line icons
     dev/
       seed.ts          # dev-only seedWorkouts(n) / clearWorkouts() in the console
     db/instance.ts     # single shared DB connection
@@ -199,7 +216,7 @@ weights/
 5. **Editor (cardio):** intervals, duration parsing, type toggle. ✅ Done. Weights/Cardio toggle shows only while nothing is entered; a known name sets the type unless the user picked it. Durations accept `90`, `1:30` or `1.30` (phone keypads lack `:`) and display as `m:ss`.
 6. **Combo box:** filtering, recency sort, pre-filling defaults. ✅ Done. Opens on focus with the most recent names; prefix matches first, then names containing the text; match highlighted; each option shows its unit or "cardio". Picking applies the type at once and closes the keyboard.
 7. **PWA:** manifest, icons, service worker, update banner. _Done when:_ an installed app works in airplane mode and picks up a new deploy. ✅ Done locally (offline load with the server stopped, and the update banner switching to a new build, both checked). Still to confirm on the live site: that Cloudflare doesn't edge-cache `sw.mjs`.
-8. **Polish:** styling, dark mode, accessibility pass, settings screen.
+8. **Polish:** styling, dark mode, accessibility pass, settings screen. ✅ Done. Settings (default unit, weight step per unit, version) behind a gear on the workout list; the version moved there from the list's footer. Accessibility and styling as described under **Look** and **Accessibility** in section 5. Also fixed: cardio interval rows had their ✕ wrapped onto a second line.
 9. **E2E:** Playwright tests for create → reload → data still there, deleting a workout (cancel and confirm), row delete/undo, and offline load.
 
 Milestones 1–4 give a usable weights log. Cardio, the combo box and the PWA layer build on top.

@@ -1,4 +1,3 @@
-import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
 import { findLastUse } from '../db/workouts';
@@ -27,8 +26,10 @@ import { clockTime } from '../model/time';
 import type { ExerciseName, Unit } from '../model/types';
 import { nameKey } from '../model/validate';
 import type { Editor } from '../state/editor';
-import { DEFAULT_UNIT, WEIGHT_STEP } from '../state/settings';
+import { settings } from '../state/settings';
 import { Combobox } from './Combobox';
+import { Icon } from './Icon';
+import { Menu } from './Menu';
 import { Stepper } from './Stepper';
 import { showToast } from './toastStore';
 import { useLongPress } from './useLongPress';
@@ -93,7 +94,7 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
       void lastUse().then((found) => {
         if (!live) return;
         editor.update((d) =>
-          mapWeightExercise(d, ex.id, (e) => applyLastUse(e, found, DEFAULT_UNIT)),
+          mapWeightExercise(d, ex.id, (e) => applyLastUse(e, found, settings.value.defaultUnit)),
         );
       });
     }, LOOKUP_DELAY_MS);
@@ -115,7 +116,7 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
     const found = await lastUse();
     editor.update((d) =>
       mapWeightExercise(d, ex.id, (e) => {
-        const withUnit = applyLastUse(e, found, DEFAULT_UNIT);
+        const withUnit = applyLastUse(e, found, settings.value.defaultUnit);
         return {
           ...withUnit,
           sets: [...withUnit.sets, startSet(now, defaultSetWeight(withUnit, found))],
@@ -168,7 +169,7 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
           aria-label="Remove exercise"
           onClick={remove}
         >
-          ✕
+          <Icon name="close" size={18} />
         </button>
       </div>
       <TypeToggle editor={editor} exercise={ex} />
@@ -227,7 +228,13 @@ function SetRow(props: SetRowProps) {
   const { editor, exercise: ex, set, index, previous, timing, editable, isLast } = props;
   const [showDetails, setShowDetails] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const numberButton = useRef<HTMLButtonElement>(null);
   const longPress = useLongPress(() => setMenuOpen(true));
+  /** Closes the menu; after keyboard use, focus goes back to the set number. */
+  function closeMenu(returnFocus: boolean) {
+    setMenuOpen(false);
+    if (returnFocus) numberButton.current?.focus();
+  }
   const complete =
     set.endedAt !== undefined &&
     set.segments.every((g) => parseReps(g.reps) !== null && parseAmount(g.weight) !== null);
@@ -276,13 +283,14 @@ function SetRow(props: SetRowProps) {
     });
   }
 
-  const stepSize = WEIGHT_STEP[ex.unit];
+  const stepSize = settings.value.weightStep[ex.unit];
 
   const label = `Set ${index + 1}`;
 
   return (
     <li class={`set ${complete ? '' : 'incomplete'} ${menuOpen ? 'pressed' : ''}`} {...longPress}>
       <button
+        ref={numberButton}
         type="button"
         class="set-number"
         data-long-press
@@ -361,7 +369,7 @@ function SetRow(props: SetRowProps) {
                 aria-expanded={showDetails}
                 onClick={() => setShowDetails((s) => !s)}
               >
-                ⓘ
+                <Icon name="info" size={18} />
               </button>
             </div>
           </>
@@ -383,7 +391,7 @@ function SetRow(props: SetRowProps) {
               aria-expanded={showDetails}
               onClick={() => setShowDetails((s) => !s)}
             >
-              ⓘ
+              <Icon name="info" size={18} />
             </button>
           </div>
         )}
@@ -397,13 +405,13 @@ function SetRow(props: SetRowProps) {
         )}
       </div>
       {menuOpen && (
-        <SetMenu label={label} onClose={() => setMenuOpen(false)}>
+        <Menu label={`${label} options`} class="set-menu" onClose={closeMenu}>
           {!editable && (
             <button
               type="button"
               role="menuitem"
-              onClick={() => {
-                setMenuOpen(false);
+              onClick={(e) => {
+                closeMenu(e.detail === 0);
                 props.onEdit();
               }}
             >
@@ -415,8 +423,8 @@ function SetRow(props: SetRowProps) {
               key={g.id}
               type="button"
               role="menuitem"
-              onClick={() => {
-                setMenuOpen(false);
+              onClick={(e) => {
+                closeMenu(e.detail === 0);
                 removeDrop(g.id);
               }}
             >
@@ -429,59 +437,17 @@ function SetRow(props: SetRowProps) {
             role="menuitem"
             class="danger-text"
             onClick={() => {
-              setMenuOpen(false);
+              closeMenu(false);
               removeThisSet();
             }}
           >
             Delete {label.toLowerCase()}
           </button>
-          <button type="button" role="menuitem" onClick={() => setMenuOpen(false)}>
+          <button type="button" role="menuitem" onClick={(e) => closeMenu(e.detail === 0)}>
             Cancel
           </button>
-        </SetMenu>
+        </Menu>
       )}
     </li>
-  );
-}
-
-/**
- * The options menu opened by long-pressing a set. Closes on Escape or a press outside it,
- * and moves focus into the menu so keyboard users can act on it.
- */
-function SetMenu({
-  label,
-  onClose,
-  children,
-}: {
-  label: string;
-  onClose: () => void;
-  children: ComponentChildren;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  // The parent passes a new onClose on every render; read the latest through a ref so
-  // the effect below runs once (re-running it would refocus the first item).
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    ref.current?.querySelector('button')?.focus();
-    const outside = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) close.current();
-    };
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close.current();
-    };
-    // Defer so the press that opened the menu doesn't immediately close it.
-    const t = setTimeout(() => document.addEventListener('pointerdown', outside), 0);
-    document.addEventListener('keydown', escape);
-    return () => {
-      clearTimeout(t);
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('keydown', escape);
-    };
-  }, []);
-  return (
-    <div ref={ref} class="set-menu" role="menu" aria-label={`${label} options`}>
-      {children}
-    </div>
   );
 }

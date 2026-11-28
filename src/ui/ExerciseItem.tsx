@@ -4,7 +4,7 @@ import { changeType, mapExercise } from '../model/edit';
 import type { ExerciseName } from '../model/types';
 import { nameKey } from '../model/validate';
 import type { Editor } from '../state/editor';
-import { DEFAULT_UNIT } from '../state/settings';
+import { settings } from '../state/settings';
 import { CardioCard } from './CardioCard';
 import { ExerciseCard } from './ExerciseCard';
 
@@ -39,7 +39,9 @@ export function ExerciseItem({ editor, exercise, names, reloadNames }: Props) {
         active.classList.contains('exercise-name') &&
         active.closest(`[data-exercise-id="${exercise.id}"]`) !== null;
       editor.update((d) =>
-        mapExercise(d, exercise.id, (e) => changeType(e, known.type, DEFAULT_UNIT, false)),
+        mapExercise(d, exercise.id, (e) =>
+          changeType(e, known.type, settings.value.defaultUnit, false),
+        ),
       );
       if (wasTyping) {
         requestAnimationFrame(() => {
@@ -58,7 +60,9 @@ export function ExerciseItem({ editor, exercise, names, reloadNames }: Props) {
   const onPickName = (picked: ExerciseName) => {
     if (exercise.typeChosen || picked.type === exercise.type) return;
     editor.update((d) =>
-      mapExercise(d, exercise.id, (e) => changeType(e, picked.type, DEFAULT_UNIT, false)),
+      mapExercise(d, exercise.id, (e) =>
+        changeType(e, picked.type, settings.value.defaultUnit, false),
+      ),
     );
   };
   const cardProps = { editor, names, onNamesOpen: reloadNames, onPickName };

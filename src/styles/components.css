@@ -4,18 +4,66 @@
   padding: 0 1rem calc(6rem + env(safe-area-inset-bottom));
 }
 
-.app-header h1 {
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
+
+.icon {
+  display: block;
+  flex: none;
+}
+
+/* Page header: back link, title (h1), actions */
+.page-header {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: calc(0.75rem + env(safe-area-inset-top)) 0 0.5rem;
+}
+.page-header.large {
+  padding-top: calc(1rem + env(safe-area-inset-top));
+}
+.page-title {
+  flex: 1;
+  min-width: 0;
+}
+.page-title h1 {
   margin: 0;
-  padding: calc(1.25rem + env(safe-area-inset-top)) 0 0.5rem;
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+.page-header.large h1 {
   font-size: 1.75rem;
   letter-spacing: -0.02em;
 }
-
-.version {
-  margin-top: 2rem;
+.page-title h1:focus {
+  outline: none; /* focused only so screen readers announce the page */
+}
+.page-title p {
+  margin: 0.1rem 0 0;
   color: var(--muted);
-  font-size: 0.8rem;
-  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.back {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -0.6rem; /* line the chevron up with the content below */
+  border-radius: 50%;
+  color: var(--accent);
+}
+.back:hover {
+  background: var(--border);
 }
 
 /* Buttons and links */
@@ -53,14 +101,17 @@
   cursor: pointer;
 }
 .icon-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
   width: 44px;
   height: 44px;
+  padding: 0;
   border: 0;
   border-radius: 50%;
   background: none;
   color: var(--fg);
-  font-size: 1.5rem;
-  line-height: 1;
+  text-decoration: none;
   cursor: pointer;
 }
 .icon-button:hover,
@@ -88,6 +139,15 @@
   color: var(--muted);
   text-align: center;
 }
+/* Loading is usually instant: only show "Loading…" if it takes a moment. */
+.status.delayed {
+  animation: reveal 0s 400ms both;
+}
+@keyframes reveal {
+  from {
+    visibility: hidden;
+  }
+}
 .status.error {
   color: var(--danger);
 }
@@ -100,8 +160,10 @@
   padding: 4rem 1rem;
   text-align: center;
 }
+.empty h1,
 .empty h2 {
   margin: 0;
+  font-size: 1.5rem;
 }
 .empty p {
   margin: 0 0 1rem;
@@ -115,12 +177,7 @@
   z-index: 1;
   margin: 0;
   padding: 1rem 0 0.5rem;
-  background: var(--bg);
-  color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  background: var(--bg); /* type style: see .group-title */
 }
 .cards {
   display: grid;
@@ -142,8 +199,10 @@
   color: inherit;
   text-decoration: none;
 }
-.card:active {
-  transform: scale(0.99);
+@media (prefers-reduced-motion: no-preference) {
+  .card:active {
+    transform: scale(0.99);
+  }
 }
 .card-top {
   display: flex;
@@ -185,100 +244,57 @@
   font-weight: 650;
   text-decoration: none;
 }
-.fab span {
-  font-size: 1.4rem;
-  line-height: 1;
+@media (hover: hover) {
+  .card:hover {
+    border-color: var(--muted);
+  }
 }
 
-/* Workout page */
-.workout-header {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: calc(0.75rem + env(safe-area-inset-top)) 0 0.5rem;
-}
-.back {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  color: var(--accent);
-  font-size: 2rem;
-  text-decoration: none;
-}
-.workout-title {
-  flex: 1;
-}
-.workout-title h2 {
-  margin: 0;
-  font-size: 1.35rem;
-}
-.workout-title p {
-  margin: 0.1rem 0 0;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
+/* Menus (workout ⋯ and the set long-press menu) */
 .menu {
   position: relative;
 }
-.menu-list {
+.popup-menu {
   position: absolute;
-  top: 100%;
-  right: 0;
-  z-index: 2;
-  min-width: 12rem;
-  margin: 0.25rem 0 0;
+  z-index: 6;
+  display: grid;
+  min-width: 13rem;
   padding: 0.35rem;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
-  list-style: none;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
 }
-.menu-list button {
-  width: 100%;
+.popup-menu button {
   min-height: 44px;
   padding: 0 0.75rem;
   border: 0;
   border-radius: 8px;
   background: none;
+  color: var(--fg);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-.menu-list button:hover {
-  background: var(--border);
+.popup-menu button:hover,
+.popup-menu button:focus-visible {
+  background: var(--bg);
 }
-.danger-text {
+.popup-menu button:focus-visible {
+  outline-offset: -2px;
+}
+.menu-list {
+  top: 100%;
+  right: 0;
+  margin-top: 0.25rem;
+}
+.set-menu {
+  top: 0.4rem;
+  left: 1.8rem;
+}
+.danger-text,
+.popup-menu button.danger-text {
   color: var(--danger);
-}
-.notice {
-  padding: 0.6rem 0.85rem;
-  border-radius: 10px;
-  background: var(--badge-bg);
-  color: var(--badge-fg);
-  font-size: 0.9rem;
-}
-.exercise {
-  margin-top: 0.75rem;
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-.exercise h3 {
-  margin: 0 0 0.4rem;
-  font-size: 1.05rem;
-}
-.exercise .unit {
-  color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 500;
-}
-.exercise ol {
-  margin: 0;
-  padding-left: 1.4rem;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Confirm dialog */
@@ -336,7 +352,8 @@ dialog.confirm::backdrop {
   font-size: 0.8rem;
   font-weight: 600;
 }
-input,
+/* :where() keeps this at plain-element specificity, so class rules still override it. */
+input:where(:not([type='radio'])),
 select {
   min-height: 44px;
   padding: 0 0.6rem;
@@ -347,14 +364,17 @@ select {
   font: inherit;
   font-size: 1rem; /* ≥16px stops iOS zooming on focus */
 }
+/* Placeholders (often last set's value) are readable; entered numbers are bold instead. */
 input::placeholder {
   color: var(--muted);
-  opacity: 0.6;
+  font-weight: 400;
+  opacity: 1;
 }
 input:focus,
 select:focus {
   border-color: var(--accent);
   outline: none;
+  box-shadow: inset 0 0 0 1px var(--accent); /* a 2px ring with the border */
 }
 .exercise-card {
   margin-top: 0.75rem;
@@ -363,10 +383,6 @@ select:focus {
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow);
-}
-.exercise-card h3 {
-  margin: 0 0 0.4rem;
-  font-size: 1.05rem;
 }
 .exercise-card .unit {
   color: var(--muted);
@@ -388,13 +404,11 @@ select:focus {
 .icon-button.small {
   width: 36px;
   height: 36px;
-  font-size: 1rem;
   color: var(--muted);
 }
 .icon-button.tiny {
   width: 32px;
   height: 32px;
-  font-size: 0.95rem;
   color: var(--muted);
 }
 .icon-button.active {
@@ -417,6 +431,9 @@ select:focus {
   border: 1px solid transparent;
   border-radius: 10px;
 }
+.set.interval {
+  grid-template-columns: 1.4rem 1fr auto; /* number, fields, remove */
+}
 .set.incomplete {
   border-color: var(--border);
   border-style: dashed;
@@ -436,6 +453,8 @@ select:focus {
   background: var(--bg);
 }
 .set-number {
+  display: grid;
+  place-items: center;
   align-self: start;
   height: 44px;
   padding: 0;
@@ -446,37 +465,6 @@ select:focus {
   font-weight: 650;
   text-align: center;
   cursor: pointer;
-}
-.set-menu {
-  position: absolute;
-  top: 0.4rem;
-  left: 1.8rem;
-  z-index: 6;
-  display: grid;
-  min-width: 13rem;
-  padding: 0.35rem;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
-}
-.set-menu button {
-  min-height: 44px;
-  padding: 0 0.75rem;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--fg);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.set-menu button.danger-text {
-  color: var(--danger);
-}
-.set-menu button:hover,
-.set-menu button:focus-visible {
-  background: var(--bg);
 }
 .set-body {
   display: grid;
@@ -492,6 +480,7 @@ select:focus {
 .segment input {
   width: 3rem;
   padding: 0 0.3rem;
+  font-weight: 600;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -510,9 +499,6 @@ select:focus {
 }
 .segment .stepper.weight input {
   width: 3.3rem;
-}
-.segment > .icon-button.tiny {
-  width: 26px; /* a drop's ✕: narrow enough to keep the row on one line at 375px */
 }
 .stepper {
   display: inline-flex;
@@ -557,11 +543,16 @@ select:focus {
 .set-actions {
   display: flex;
   align-items: center;
+  height: 44px;
 }
 .link.small {
   justify-self: start;
-  padding: 0.1rem 0;
-  font-size: 0.85rem;
+  min-height: 36px; /* comfortably tappable, though it reads as a link */
+  margin-left: -0.5rem;
+  padding: 0 0.5rem;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
   text-decoration: none;
 }
 .set-details {
@@ -604,10 +595,6 @@ select:focus {
   color: var(--muted);
   font-size: 0.85rem;
 }
-.readonly {
-  margin: 0;
-  padding-left: 1.4rem;
-}
 
 /* Toast */
 .toast {
@@ -648,39 +635,58 @@ select:focus {
   }
 }
 
-/* Type toggle and cardio */
-.type-toggle {
+/* Segmented control (exercise type, default unit): native radios styled as a switch */
+.segmented {
   display: inline-flex;
-  margin-top: 0.5rem;
+  flex: none;
   padding: 3px;
   border-radius: 999px;
   background: var(--bg);
 }
-.type-toggle button {
+.segmented label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.25rem;
   min-height: 34px;
   padding: 0 0.9rem;
-  border: 0;
   border-radius: 999px;
-  background: none;
   color: var(--muted);
-  font: inherit;
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
 }
-.type-toggle button.selected {
+.segmented input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.segmented label.selected {
   background: var(--surface);
   box-shadow:
     var(--shadow),
     0 0 0 1px var(--border);
   color: var(--fg);
 }
+.segmented label:has(input:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+.type-toggle {
+  margin-top: 0.5rem;
+}
+
+/* Cardio */
 .metric-label {
   color: var(--muted);
   font-size: 0.9rem;
-}
-.segment input.duration {
-  width: 5rem;
 }
 .total {
   margin-top: 0.4rem;
@@ -760,6 +766,8 @@ select:focus {
   color: var(--accent);
 }
 .update-banner .icon-button {
+  width: 36px;
+  height: 36px;
   color: inherit;
 }
 
@@ -780,4 +788,62 @@ select:focus {
 .drop-mark {
   color: var(--muted);
   font-weight: 400;
+}
+
+/* Settings */
+.group-title,
+.month-title {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.settings-group {
+  margin-top: 1.5rem;
+}
+.group-title {
+  margin: 0 0 0.5rem;
+}
+.settings-list {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 56px;
+  padding: 0.4rem 0.6rem 0.4rem 1rem;
+}
+.settings-row + .settings-row {
+  border-top: 1px solid var(--border);
+}
+.settings-row dd {
+  margin: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.settings-row select {
+  min-width: 7.5rem;
+}
+.settings-group .hint {
+  margin: 0.5rem 0.25rem 0;
+}
+
+/* Windows high-contrast and other forced-colour modes */
+@media (forced-colors: active) {
+  .segmented label.selected {
+    outline: 2px solid CanvasText;
+  }
+  .popup-menu,
+  .settings-list,
+  .card {
+    border-color: CanvasText;
+  }
 }
