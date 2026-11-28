@@ -37,12 +37,17 @@ interface Interval {
   value: number;
 } // "1:30 at 10"
 
+interface WeightSet {
+  at: number; // epoch ms when the set was first complete
+  segments: Segment[]; // 1+ segments (more than one = drop set)
+}
+
 interface WeightExercise {
   id: string;
   name: string;
   type: 'weights';
   unit: Unit;
-  sets: Segment[][]; // each set = 1+ segments (drop sets)
+  sets: WeightSet[];
 }
 interface CardioExercise {
   id: string;
@@ -80,6 +85,7 @@ interface Workout {
 The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounced ~300 ms (plus a flush on `blur`/`visibilitychange`), derives the **persistable** form, and writes it only if that differs from what was last saved:
 
 - A segment is complete when `reps` is an integer > 0 and `weight` is a number ≥ 0.
+- **Set timestamps:** before each save, `stampCompletedSets` gives every set that has a complete segment but no timestamp the current time. A set keeps that first timestamp through later edits. A set added pre-filled from the previous one is complete at once, so it's stamped when it's added. Sets without a timestamp aren't saved.
 - An interval is complete when the duration parses (`m:ss`, `mm:ss`, or plain seconds) to > 0 and `value` is a number.
 - An exercise is persisted when it has a name; its incomplete sets, segments and intervals are left out.
 - A workout is persisted once it has a valid date and start time and at least one persisted exercise.
@@ -93,7 +99,7 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
 1. **History** (`#/`): workouts newest first (by date, then start time), grouped by month. Each card shows the date, the time range and duration ("10:05–11:12 · 1h 07m", or an "In progress" badge if not ended) and a one-line summary ("Chest press 4×, Step machine 5:00"). A floating **+ New workout** button defaults to now.
 2. **Workout editor** (`#/workout/<id>`): date and start-time pickers, then one card per exercise:
    - Name combo box, a weights/cardio toggle, and a unit select (kg/lb, or level).
-   - Weights: numbered set rows. Each row lists its segments as `[reps] at [weight]` chips, with **+ drop** to add a segment and **+ set** to add a row. A new set is pre-filled from the previous set to cut down on typing.
+   - Weights: numbered set rows. Each row lists its segments as `[reps] at [weight]` chips, with **+ drop** to add a segment and **+ set** to add a row. A new set is pre-filled from the previous set to cut down on typing. Each set row shows its time (`HH:mm`, local) once stamped; read-only in v1.
    - Cardio: interval rows `[m:ss] at [level]`, with **+ interval**.
    - **+ Add exercise** at the bottom.
    - **End workout** button (shown once the workout has been saved and isn't ended). Pressing it sets `endTime` to the current time and `endedAt` to now, and the button is replaced by "Ended 11:12 · **Resume**".
@@ -178,6 +184,7 @@ Milestones 1–4 give a usable weights log. Cardio, the combo box and the PWA la
 4. **Multiple workouts per date:** allowed. Each workout records a start time (used for ordering) and an optional end time.
 5. **Ending a workout:** an End button records the end time. It can be undone with Resume for 10 minutes.
 6. **UI framework:** Preact with signals. No component library; the combo box is written in-house.
+7. **Set timestamps:** each weights set records when it was first complete. Cardio intervals have no timestamp.
 
 ## 10. Later
 

@@ -15,6 +15,8 @@ export interface SegmentDraft {
 
 export interface SetDraft {
   id: string;
+  /** Epoch ms when the set first had a complete segment; set by stampCompletedSets. */
+  at?: number;
   segments: SegmentDraft[];
 }
 

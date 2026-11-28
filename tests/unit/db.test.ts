@@ -9,14 +9,14 @@ import {
   restoreWorkout,
   saveWorkout,
 } from '../../src/db/workouts';
-import type { Exercise, WorkoutData } from '../../src/model/types';
+import type { Exercise, WeightExercise, WorkoutData } from '../../src/model/types';
 
-const chest: Exercise = {
+const chest: WeightExercise = {
   id: 'e1',
   name: 'Chest press',
   type: 'weights',
   unit: 'kg',
-  sets: [[{ reps: 12, weight: 120 }]],
+  sets: [{ at: 1, segments: [{ reps: 12, weight: 120 }] }],
 };
 const step: Exercise = {
   id: 'e2',

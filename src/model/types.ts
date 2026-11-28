@@ -11,6 +11,14 @@ export interface Segment {
   weight: number;
 }
 
+/** One set of a weights exercise. */
+export interface WeightSet {
+  /** Epoch ms when the set was first complete (see stampCompletedSets). */
+  at: number;
+  /** One or more segments; more than one = drop set. */
+  segments: Segment[];
+}
+
 /** One cardio interval, e.g. "1:30 at 10". */
 export interface Interval {
   seconds: number;
@@ -22,8 +30,7 @@ export interface WeightExercise {
   name: string;
   type: 'weights';
   unit: Unit;
-  /** Each set is one or more segments (more than one = drop set). */
-  sets: Segment[][];
+  sets: WeightSet[];
 }
 
 export interface CardioExercise {
