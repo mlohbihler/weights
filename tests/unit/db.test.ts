@@ -16,7 +16,7 @@ const chest: WeightExercise = {
   name: 'Chest press',
   type: 'weights',
   unit: 'kg',
-  sets: [{ at: 1, segments: [{ reps: 12, weight: 120 }] }],
+  sets: [{ startedAt: 1, endedAt: 2, segments: [{ reps: 12, weight: 120 }] }],
 };
 const step: Exercise = {
   id: 'e2',

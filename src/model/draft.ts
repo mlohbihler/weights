@@ -15,8 +15,10 @@ export interface SegmentDraft {
 
 export interface SetDraft {
   id: string;
-  /** Epoch ms when the set first had a complete segment; set by stampCompletedSets. */
-  at?: number;
+  /** Epoch ms when Start set was pressed (the set row is created then). */
+  startedAt: number;
+  /** Epoch ms of the first entry of reps or weight; see recordSetEntry. */
+  endedAt?: number;
   segments: SegmentDraft[];
 }
 
@@ -70,10 +72,29 @@ export function newSegment(reps = '', weight = ''): SegmentDraft {
   return { id: newId(), reps, weight };
 }
 
-/** A new set, pre-filled from the previous one (if any) to save typing. */
-export function newSet(previous?: SetDraft): SetDraft {
-  const segments = previous?.segments.map((s) => newSegment(s.reps, s.weight)) ?? [];
-  return { id: newId(), segments: segments.length > 0 ? segments : [newSegment()] };
+/**
+ * Start set: creates the set row and records its start time. Its fields start empty;
+ * the editor shows the previous set's values as placeholders (see repeatPrevious).
+ */
+export function startSet(now: number): SetDraft {
+  return { id: newId(), startedAt: now, segments: [newSegment()] };
+}
+
+/**
+ * Records the set's end time on the first entry of reps or weight. The editor calls
+ * this on every input event in the set; only the first one has an effect. Returns the
+ * same object when the end is already recorded.
+ */
+export function recordSetEntry(set: SetDraft, now: number): SetDraft {
+  return set.endedAt === undefined ? { ...set, endedAt: now } : set;
+}
+
+/** "Repeat": fills the set with the previous set's values. Counts as an entry. */
+export function repeatPrevious(set: SetDraft, previous: SetDraft, now: number): SetDraft {
+  return recordSetEntry(
+    { ...set, segments: previous.segments.map((s) => newSegment(s.reps, s.weight)) },
+    now,
+  );
 }
 
 export function newInterval(duration = '', value = ''): IntervalDraft {
@@ -81,7 +102,7 @@ export function newInterval(duration = '', value = ''): IntervalDraft {
 }
 
 export function newWeightExercise(unit: Unit, name = ''): WeightExerciseDraft {
-  return { id: newId(), name, type: 'weights', unit, sets: [newSet()] };
+  return { id: newId(), name, type: 'weights', unit, sets: [] };
 }
 
 export function newCardioExercise(name = ''): CardioExerciseDraft {

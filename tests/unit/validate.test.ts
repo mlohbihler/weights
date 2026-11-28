@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkoutDraft } from '../../src/model/draft';
-import { newSet, newWeightExercise } from '../../src/model/draft';
+import { newWeightExercise, startSet } from '../../src/model/draft';
 import {
   nameKey,
   normalizeName,
   samePersisted,
-  stampCompletedSets,
   toDraft,
   toPersistable,
 } from '../../src/model/validate';
@@ -24,10 +23,16 @@ function exampleDraft(): WorkoutDraft {
         type: 'weights',
         unit: 'kg',
         sets: [
-          { id: 's1', at: 1000, segments: [{ id: 'g1', reps: '12', weight: '120' }] },
+          {
+            id: 's1',
+            startedAt: 1000,
+            endedAt: 1050,
+            segments: [{ id: 'g1', reps: '12', weight: '120' }],
+          },
           {
             id: 's2',
-            at: 2000,
+            startedAt: 2000,
+            endedAt: 2060,
             segments: [
               { id: 'g2', reps: '8', weight: '120' },
               { id: 'g3', reps: '4', weight: '110' },
@@ -69,9 +74,10 @@ describe('toPersistable', () => {
           type: 'weights',
           unit: 'kg',
           sets: [
-            { at: 1000, segments: [{ reps: 12, weight: 120 }] },
+            { startedAt: 1000, endedAt: 1050, segments: [{ reps: 12, weight: 120 }] },
             {
-              at: 2000,
+              startedAt: 2000,
+              endedAt: 2060,
               segments: [
                 { reps: 8, weight: 120 },
                 { reps: 4, weight: 110 },
@@ -99,7 +105,12 @@ describe('toPersistable', () => {
     const cardio = d.exercises[1];
     if (weights?.type !== 'weights' || cardio?.type !== 'cardio') throw new Error('fixture');
     weights.sets[1]?.segments.push({ id: 'g4', reps: '3', weight: '' });
-    weights.sets.push({ id: 's3', segments: [{ id: 'g5', reps: '', weight: '100' }] });
+    weights.sets.push({
+      id: 's3',
+      startedAt: 3000,
+      endedAt: 3010,
+      segments: [{ id: 'g5', reps: '', weight: '100' }],
+    });
     cardio.intervals.push({ id: 'i3', duration: '1:', value: '12' });
 
     const w = toPersistable(d);
@@ -107,6 +118,14 @@ describe('toPersistable', () => {
     expect(pw?.type === 'weights' && pw.sets).toHaveLength(2);
     expect(pw?.type === 'weights' && pw.sets[1]?.segments).toHaveLength(2);
     expect(pc?.type === 'cardio' && pc.intervals).toHaveLength(2);
+  });
+
+  it('leaves out a started set with nothing entered yet', () => {
+    const d = exampleDraft();
+    const weights = d.exercises[0];
+    if (weights?.type !== 'weights') throw new Error('fixture');
+    weights.sets.push(startSet(3000));
+    expect(samePersisted(toPersistable(d), toPersistable(exampleDraft()))).toBe(true);
   });
 
   it('keeps a named exercise with no complete sets yet', () => {
@@ -146,6 +165,11 @@ describe('toDraft', () => {
       '1:30',
     );
     expect(samePersisted(toPersistable(draft), data)).toBe(true);
+    const sets = draft.exercises[0]?.type === 'weights' ? draft.exercises[0].sets : [];
+    expect(sets.map((x) => [x.startedAt, x.endedAt])).toEqual([
+      [1000, 1050],
+      [2000, 2060],
+    ]);
   });
 });
 
@@ -155,89 +179,15 @@ describe('samePersisted', () => {
     const changed = exampleDraft();
     const first = changed.exercises[0];
     if (first?.type !== 'weights') throw new Error('fixture');
-    first.sets.push(newSet(first.sets[0]));
+    first.sets[0] = {
+      ...first.sets[0],
+      id: 's1',
+      startedAt: 1000,
+      endedAt: 1050,
+      segments: [{ id: 'g1', reps: '11', weight: '120' }],
+    };
     expect(samePersisted(a, toPersistable(exampleDraft()))).toBe(true);
-    expect(samePersisted(a, toPersistable(changed))).toBe(true); // new set not stamped yet
-    expect(samePersisted(a, toPersistable(stampCompletedSets(changed, 3000)))).toBe(false);
+    expect(samePersisted(a, toPersistable(changed))).toBe(false);
     expect(samePersisted(null, null)).toBe(true);
-  });
-});
-
-describe('newSet', () => {
-  it('pre-fills from the previous set with fresh ids', () => {
-    const prev = { id: 's', segments: [{ id: 'g', reps: '8', weight: '120' }] };
-    const next = newSet(prev);
-    expect(next.segments).toMatchObject([{ reps: '8', weight: '120' }]);
-    expect(next.id).not.toBe('s');
-    expect(next.segments[0]?.id).not.toBe('g');
-  });
-
-  it('starts with one empty segment when there is no previous set', () => {
-    expect(newSet().segments).toMatchObject([{ reps: '', weight: '' }]);
-  });
-});
-
-describe('stampCompletedSets', () => {
-  function oneSet(reps: string, weight: string, at?: number): WorkoutDraft {
-    const d = exampleDraft();
-    d.exercises = [
-      {
-        id: 'e',
-        name: 'Squat',
-        type: 'weights',
-        unit: 'kg',
-        sets: [
-          { id: 's', ...(at === undefined ? {} : { at }), segments: [{ id: 'g', reps, weight }] },
-        ],
-      },
-    ];
-    return d;
-  }
-  const setOf = (d: WorkoutDraft) => {
-    const e = d.exercises[0];
-    if (e?.type !== 'weights') throw new Error('fixture');
-    return e.sets[0];
-  };
-
-  it('stamps a set when it first becomes complete', () => {
-    const stamped = stampCompletedSets(oneSet('8', '100'), 5000);
-    expect(setOf(stamped)?.at).toBe(5000);
-    expect(toPersistable(stamped)?.exercises[0]).toMatchObject({
-      sets: [{ at: 5000, segments: [{ reps: 8, weight: 100 }] }],
-    });
-  });
-
-  it('leaves incomplete sets unstamped, and they are not saved', () => {
-    const d = oneSet('8', '');
-    const result = stampCompletedSets(d, 5000);
-    expect(result).toBe(d);
-    expect(toPersistable(result)?.exercises[0]).toMatchObject({ sets: [] });
-  });
-
-  it('keeps the first timestamp on later edits', () => {
-    const d = oneSet('10', '100', 1000);
-    expect(stampCompletedSets(d, 9000)).toBe(d);
-    expect(setOf(d)?.at).toBe(1000);
-  });
-
-  it('stamps a pre-filled new set as soon as it is added', () => {
-    const d = exampleDraft();
-    const first = d.exercises[0];
-    if (first?.type !== 'weights') throw new Error('fixture');
-    first.sets.push(newSet(first.sets[1]));
-    const stamped = stampCompletedSets(d, 7000);
-    const sets = stamped.exercises[0]?.type === 'weights' ? stamped.exercises[0].sets : [];
-    expect(sets.map((s) => s.at)).toEqual([1000, 2000, 7000]);
-  });
-
-  it('does not copy the timestamp into a pre-filled set', () => {
-    expect(newSet({ id: 's', at: 1000, segments: [] })).not.toHaveProperty('at');
-  });
-
-  it('keeps timestamps through toDraft', () => {
-    const data = toPersistable(exampleDraft());
-    if (!data) throw new Error('fixture');
-    const sets = toDraft(data).exercises[0];
-    expect(sets?.type === 'weights' && sets.sets.map((s) => s.at)).toEqual([1000, 2000]);
   });
 });

@@ -3,7 +3,6 @@ import type {
   ExerciseDraft,
   IntervalDraft,
   SegmentDraft,
-  SetDraft,
   WeightExerciseDraft,
   WorkoutDraft,
 } from './draft';
@@ -43,7 +42,8 @@ function persistExercise(e: ExerciseDraft): Exercise | null {
     const sets = e.sets
       .map((set): WeightSet | null => {
         const segments = set.segments.map(persistSegment).filter(notNull);
-        return set.at === undefined || segments.length === 0 ? null : { at: set.at, segments };
+        if (set.endedAt === undefined || segments.length === 0) return null;
+        return { startedAt: set.startedAt, endedAt: set.endedAt, segments };
       })
       .filter(notNull);
     return { id: e.id, name, type: 'weights', unit: e.unit, sets };
@@ -52,37 +52,11 @@ function persistExercise(e: ExerciseDraft): Exercise | null {
   return { id: e.id, name, type: 'cardio', metric: e.metric, intervals };
 }
 
-const setIsComplete = (set: SetDraft) => set.segments.some((s) => persistSegment(s) !== null);
-
-/**
- * Gives every set that has at least one complete segment, and no timestamp yet, the
- * timestamp `now`. A set keeps its first timestamp even if it is edited or emptied later.
- * A set added pre-filled from the previous one is complete at once, so it is stamped
- * when it is added. Returns the same draft object when nothing needed stamping, so
- * callers can cheaply tell whether anything changed.
- *
- * The autosave pipeline runs this before toPersistable.
- */
-export function stampCompletedSets(d: WorkoutDraft, now: number): WorkoutDraft {
-  let changed = false;
-  const exercises = d.exercises.map((e) => {
-    if (e.type !== 'weights' || !e.sets.some((s) => s.at === undefined && setIsComplete(s))) {
-      return e;
-    }
-    changed = true;
-    return {
-      ...e,
-      sets: e.sets.map((s) => (s.at === undefined && setIsComplete(s) ? { ...s, at: now } : s)),
-    };
-  });
-  return changed ? { ...d, exercises } : d;
-}
-
 /**
  * The saveable part of a draft, or null if there is nothing worth saving yet.
  *
  * - Segments/intervals are kept only when every field parses.
- * - Sets are kept when they have a complete segment and a timestamp (see stampCompletedSets).
+ * - Sets are kept when they have a complete segment (and so an end time; see recordSetEntry).
  * - Exercises are kept once they have a name.
  * - The workout needs a valid date and start time and at least one kept exercise.
  * - endTime/endedAt are kept only when endTime is a valid time.
@@ -126,7 +100,8 @@ function exerciseToDraft(e: Exercise): ExerciseDraft {
       unit: e.unit,
       sets: e.sets.map((set) => ({
         id: newId(),
-        at: set.at,
+        startedAt: set.startedAt,
+        endedAt: set.endedAt,
         segments: set.segments.map((s) => ({
           id: newId(),
           reps: String(s.reps),

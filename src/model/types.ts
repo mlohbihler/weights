@@ -11,10 +11,15 @@ export interface Segment {
   weight: number;
 }
 
-/** One set of a weights exercise. */
+/**
+ * One set of a weights exercise. The two timestamps are hidden by default (shown under
+ * "details") and feed the timing metrics in setTiming.ts.
+ */
 export interface WeightSet {
-  /** Epoch ms when the set was first complete (see stampCompletedSets). */
-  at: number;
+  /** Epoch ms when Start set was pressed. */
+  startedAt: number;
+  /** Epoch ms of the first entry of reps or weight in this set. */
+  endedAt: number;
   /** One or more segments; more than one = drop set. */
   segments: Segment[];
 }
