@@ -778,6 +778,13 @@ select:focus {
 .update-banner span {
   flex: 1;
 }
+/* The banner already clears the notch, so the page header below it doesn't again. */
+.update-banner ~ .content .page-header {
+  padding-top: 0.75rem;
+}
+.update-banner ~ .content .page-header.large {
+  padding-top: 1rem;
+}
 .update-banner .button.small {
   min-height: 36px;
   border-color: var(--accent-fg);
