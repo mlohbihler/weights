@@ -345,6 +345,18 @@ function SetRow(props: SetRowProps) {
                     }
                     onStep={(dir) => stepWeightBy(g.id, weightFallback, dir * stepSize)}
                   />
+                  {gi > 0 && gi === set.segments.length - 1 && (
+                    // Only the latest drop, so drops come off in order; a set itself is
+                    // deleted from its long-press menu.
+                    <button
+                      type="button"
+                      class="icon-button tiny remove-drop"
+                      aria-label={`Remove drop ${gi} of set ${index + 1}`}
+                      onClick={() => removeDrop(g.id)}
+                    >
+                      <Icon name="close" size={16} />
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -352,7 +364,9 @@ function SetRow(props: SetRowProps) {
               <button
                 type="button"
                 class="link small"
-                onClick={() => editor.update((d) => addSegment(d, ex.id, set.id))}
+                onClick={() =>
+                  editor.update((d) => addSegment(d, ex.id, set.id, settings.value.dropReps))
+                }
               >
                 + drop
               </button>

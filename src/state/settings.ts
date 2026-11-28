@@ -9,11 +9,14 @@ export interface Settings {
   defaultUnit: Unit;
   /** How much one tap of the weight − / + buttons changes the weight, per unit. */
   weightStep: Record<Unit, number>;
+  /** Reps filled in when a drop is added with + drop; 0 leaves them empty. */
+  dropReps: number;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   defaultUnit: 'kg',
   weightStep: { kg: 5, lb: 5 },
+  dropReps: 3,
 };
 
 /** The weight steps Settings offers: common plate, dumbbell and weight-stack increments. */
@@ -21,6 +24,9 @@ export const WEIGHT_STEP_CHOICES: Readonly<Record<Unit, readonly number[]>> = {
   kg: [0.5, 1, 1.25, 2, 2.5, 5, 10],
   lb: [1, 1.25, 2.5, 5, 10, 15, 20],
 };
+
+/** The reps in a new drop that Settings offers: 0 ("Leave empty"), then 1 to 15. */
+export const DROP_REPS_CHOICES: readonly number[] = Array.from({ length: 16 }, (_, i) => i);
 
 /**
  * Where settings are saved, in localStorage. Settings are a few bytes that every screen
@@ -31,6 +37,8 @@ export const SETTINGS_KEY = 'weights:settings';
 
 /** A saved step outside (0, MAX_STEP] is treated as damaged. */
 const MAX_STEP = 100;
+/** Saved drop reps that aren't a whole number in [0, MAX_DROP_REPS] are treated as damaged. */
+const MAX_DROP_REPS = 100;
 
 /** The part of the Storage API that settings use (so tests can pass their own). */
 export interface SettingsStore {
@@ -44,6 +52,12 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 function validStep(v: unknown): number | undefined {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= MAX_STEP ? v : undefined;
+}
+
+function validDropReps(v: unknown): number | undefined {
+  return Number.isInteger(v) && typeof v === 'number' && v >= 0 && v <= MAX_DROP_REPS
+    ? v
+    : undefined;
 }
 
 /**
@@ -69,6 +83,7 @@ export function parseSettings(json: string | null): Settings {
       kg: validStep(steps.kg) ?? DEFAULT_SETTINGS.weightStep.kg,
       lb: validStep(steps.lb) ?? DEFAULT_SETTINGS.weightStep.lb,
     },
+    dropReps: validDropReps(s.dropReps) ?? DEFAULT_SETTINGS.dropReps,
   };
 }
 

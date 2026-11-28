@@ -27,13 +27,14 @@ describe('Settings', () => {
     expect(radio('lb').checked).toBe(false);
     expect(screen.getByLabelText('Kilograms')).toHaveProperty('value', '5');
     expect(screen.getByLabelText('Pounds')).toHaveProperty('value', '5');
+    expect(screen.getByLabelText('Reps in a new drop')).toHaveProperty('value', '3');
   });
 
   it('changing the default unit applies and saves it', async () => {
     render(<Settings />);
     await userEvent.click(radio('lb'));
     expect(settings.value.defaultUnit).toBe('lb');
-    expect(saved()).toEqual({ defaultUnit: 'lb', weightStep: { kg: 5, lb: 5 } });
+    expect(saved()).toEqual({ defaultUnit: 'lb', weightStep: { kg: 5, lb: 5 }, dropReps: 3 });
     expect(radio('lb').checked).toBe(true);
     expect(radio('kg').checked).toBe(false);
   });
@@ -42,8 +43,23 @@ describe('Settings', () => {
     render(<Settings />);
     await userEvent.selectOptions(screen.getByLabelText('Kilograms'), '2.5');
     expect(settings.value.weightStep).toEqual({ kg: 2.5, lb: 5 });
-    expect(saved()).toEqual({ defaultUnit: 'kg', weightStep: { kg: 2.5, lb: 5 } });
+    expect(saved()).toEqual({ defaultUnit: 'kg', weightStep: { kg: 2.5, lb: 5 }, dropReps: 3 });
     expect(screen.getByLabelText('Kilograms')).toHaveProperty('value', '2.5');
+  });
+
+  it('changing the reps in a new drop applies and saves it; Leave empty is 0', async () => {
+    render(<Settings />);
+    const drop = screen.getByLabelText<HTMLSelectElement>('Reps in a new drop');
+    expect([...drop.options].map((o) => o.textContent)).toEqual([
+      'Leave empty',
+      ...Array.from({ length: 15 }, (_, i) => String(i + 1)),
+    ]);
+    await userEvent.selectOptions(drop, '5');
+    expect(settings.value.dropReps).toBe(5);
+    expect(saved()).toEqual({ defaultUnit: 'kg', weightStep: { kg: 5, lb: 5 }, dropReps: 5 });
+    await userEvent.selectOptions(drop, 'Leave empty');
+    expect(settings.value.dropReps).toBe(0);
+    expect(drop.value).toBe('0');
   });
 
   it('offers common steps, and still shows a saved step it does not offer', () => {

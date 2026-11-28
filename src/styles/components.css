@@ -472,10 +472,18 @@ select:focus {
   min-width: 0;
 }
 .segment {
+  position: relative;
   display: flex;
-  flex-wrap: wrap; /* very narrow phones: the drop's ✕ moves to the next line */
+  flex-wrap: wrap; /* very narrow phones */
   align-items: center;
   gap: 0.3rem;
+}
+/* A drop's ✕ sits in the set-number column, which is empty on drop rows, so the row
+   keeps its width: centred in the column (1.4rem wide, 0.4rem gap before the fields). */
+.remove-drop {
+  position: absolute;
+  top: calc(50% - 16px);
+  left: calc(-0.4rem - 0.7rem - 16px);
 }
 .segment input {
   width: 3rem;
@@ -845,7 +853,7 @@ select:focus {
   text-align: right;
 }
 .settings-row select {
-  min-width: 7.5rem;
+  width: 8.5rem; /* one width for all, so they line up; fits "Leave empty" */
 }
 .settings-group .hint {
   margin: 0.5rem 0.25rem 0;

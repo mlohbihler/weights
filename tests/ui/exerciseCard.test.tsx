@@ -103,6 +103,42 @@ describe('set rows', () => {
     expect(within(row(1)).getByLabelText('Set 2 weight in kg')).toHaveProperty('value', '97.5');
   });
 
+  it('+ drop adds a drop with 3 reps and the weight above filled in', async () => {
+    await userEvent.click(within(row(1)).getByRole('button', { name: '+ drop' }));
+    expect(within(row(1)).getByLabelText('Set 2 drop 1 reps')).toHaveProperty('value', '3');
+    expect(within(row(1)).getByLabelText('Set 2 drop 1 weight in kg')).toHaveProperty(
+      'value',
+      '97.5',
+    );
+  });
+
+  it('a drop under an empty weight is empty too, with the unit as its placeholder', async () => {
+    await userEvent.clear(within(row(1)).getByLabelText('Set 2 weight in kg'));
+    await userEvent.click(within(row(1)).getByRole('button', { name: '+ drop' }));
+    const drop = within(row(1)).getByLabelText('Set 2 drop 1 weight in kg');
+    expect(drop).toHaveProperty('value', '');
+    expect(drop.getAttribute('placeholder')).toBe('kg');
+  });
+
+  it('only the latest drop has a ✕; removing it (with Undo) passes the ✕ up', async () => {
+    const removeButtons = () =>
+      within(row(1))
+        .queryAllByRole('button', { name: /^Remove drop/ })
+        .map((b) => b.getAttribute('aria-label'));
+    expect(removeButtons()).toEqual([]);
+    await userEvent.click(within(row(1)).getByRole('button', { name: '+ drop' }));
+    await userEvent.click(within(row(1)).getByRole('button', { name: '+ drop' }));
+    expect(removeButtons()).toEqual(['Remove drop 2 of set 2']);
+
+    await userEvent.click(within(row(1)).getByRole('button', { name: 'Remove drop 2 of set 2' }));
+    expect(within(row(1)).queryByLabelText('Set 2 drop 2 reps')).toBeNull();
+    expect(removeButtons()).toEqual(['Remove drop 1 of set 2']);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(within(row(1)).getByLabelText('Set 2 drop 2 reps')).toBeTruthy();
+    expect(removeButtons()).toEqual(['Remove drop 2 of set 2']);
+  });
+
   it('the long-press menu offers edit, drop removal and delete for an earlier set', async () => {
     const items = await openMenu(0);
     expect(items.map((b) => b.textContent)).toEqual([
@@ -347,6 +383,18 @@ describe('settings', () => {
     await waitFor(() => expect(sets()[1]?.segments[0]?.weight).toBe('95'));
     await userEvent.click(within(row(1)).getByRole('button', { name: 'Set 2: 2.5 kg more' }));
     await waitFor(() => expect(sets()[1]?.segments[0]?.weight).toBe('97.5'));
+  });
+
+  it('+ drop fills in the reps from settings, or leaves them empty', async () => {
+    settings.value = { ...DEFAULT_SETTINGS, dropReps: 5 };
+    editor = createEditor(await getDb(), twoSets(), { existing: false });
+    render(<Harness editor={editor} />);
+    const addDrop = () => within(row(1)).getByRole('button', { name: '+ drop' });
+    await userEvent.click(addDrop());
+    expect(within(row(1)).getByLabelText('Set 2 drop 1 reps')).toHaveProperty('value', '5');
+    settings.value = { ...DEFAULT_SETTINGS, dropReps: 0 };
+    await userEvent.click(addDrop());
+    expect(within(row(1)).getByLabelText('Set 2 drop 2 reps')).toHaveProperty('value', '');
   });
 
   it('an exercise never logged before takes the default unit from settings', async () => {

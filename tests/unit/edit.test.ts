@@ -57,9 +57,14 @@ describe('edit helpers', () => {
     expect(sets(d)[0]).not.toHaveProperty('endedAt');
   });
 
-  it('adds a drop segment', () => {
-    const d = addSegment(withSets(), 'e', 's2');
+  it('adds a drop with the given reps and the weight above; pre-fills are not an entry', () => {
+    const d = addSegment(withSets(), 'e', 's2', 3);
     expect(sets(d)[1]?.segments).toHaveLength(2);
+    expect(sets(d)[1]?.segments[1]).toMatchObject({ reps: '3', weight: '100' });
+    expect(sets(d)[1]).not.toHaveProperty('endedAt');
+    // 0 (the "Leave empty" setting) leaves the reps empty.
+    const empty = addSegment(withSets(), 'e', 's2', 0);
+    expect(sets(empty)[1]?.segments[1]).toMatchObject({ reps: '', weight: '100' });
   });
 
   it('removes a set and restores it in place', () => {

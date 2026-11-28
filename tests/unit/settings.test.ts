@@ -23,20 +23,24 @@ afterEach(() => {
 
 describe('parseSettings', () => {
   it('uses the defaults when nothing is saved', () => {
-    expect(parseSettings(null)).toEqual({ defaultUnit: 'kg', weightStep: { kg: 5, lb: 5 } });
+    expect(parseSettings(null)).toEqual({
+      defaultUnit: 'kg',
+      weightStep: { kg: 5, lb: 5 },
+      dropReps: 3,
+    });
   });
 
   it('reads saved settings', () => {
-    expect(parseSettings('{"defaultUnit":"lb","weightStep":{"kg":2.5,"lb":10}}')).toEqual({
-      defaultUnit: 'lb',
-      weightStep: { kg: 2.5, lb: 10 },
-    });
+    expect(
+      parseSettings('{"defaultUnit":"lb","weightStep":{"kg":2.5,"lb":10},"dropReps":5}'),
+    ).toEqual({ defaultUnit: 'lb', weightStep: { kg: 2.5, lb: 10 }, dropReps: 5 });
   });
 
   it('replaces only the fields that are missing or invalid', () => {
     expect(parseSettings('{"defaultUnit":"stone","weightStep":{"kg":-1,"lb":2.5}}')).toEqual({
       defaultUnit: 'kg',
       weightStep: { kg: 5, lb: 2.5 },
+      dropReps: 3,
     });
     expect(parseSettings('{"defaultUnit":"lb"}')).toEqual({
       ...DEFAULT_SETTINGS,
@@ -44,6 +48,14 @@ describe('parseSettings', () => {
     });
     expect(parseSettings('{"weightStep":{"kg":"2.5","lb":1000}}')).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings('{"weightStep":{"kg":0,"lb":null}}')).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('accepts whole drop reps from 0 (leave empty) up, and nothing else', () => {
+    expect(parseSettings('{"dropReps":0}').dropReps).toBe(0);
+    expect(parseSettings('{"dropReps":12}').dropReps).toBe(12);
+    for (const bad of ['2.5', '-1', '"3"', '101', 'null', 'true']) {
+      expect(parseSettings(`{"dropReps":${bad}}`).dropReps).toBe(3);
+    }
   });
 
   it.each(['not json', '[]', '42', 'null', '"lb"', ''])('ignores damaged JSON: %j', (json) => {
@@ -69,7 +81,12 @@ describe('loading and saving', () => {
     const store = memoryStore();
     updateSettings({ defaultUnit: 'lb' }, store);
     updateSettings({ weightStep: { kg: 2.5, lb: 5 } }, store);
-    expect(settings.value).toEqual({ defaultUnit: 'lb', weightStep: { kg: 2.5, lb: 5 } });
+    updateSettings({ dropReps: 4 }, store);
+    expect(settings.value).toEqual({
+      defaultUnit: 'lb',
+      weightStep: { kg: 2.5, lb: 5 },
+      dropReps: 4,
+    });
     expect(loadSettings(store)).toEqual(settings.value);
   });
 

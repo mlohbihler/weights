@@ -2,7 +2,12 @@ import { useEffect, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
 import { countWorkouts } from '../db/workouts';
 import type { Unit } from '../model/types';
-import { settings, updateSettings, WEIGHT_STEP_CHOICES } from '../state/settings';
+import {
+  DROP_REPS_CHOICES,
+  settings,
+  updateSettings,
+  WEIGHT_STEP_CHOICES,
+} from '../state/settings';
 import { formatVersion } from '../version';
 import { PageHeader } from './PageHeader';
 import { Segmented } from './Segmented';
@@ -12,7 +17,10 @@ const UNITS = [
   { value: 'lb', label: 'lb' },
 ] as const satisfies readonly { value: Unit; label: string }[];
 
-/** Settings (#/settings): the default unit, the weight step per unit, and version info. */
+/**
+ * Settings (#/settings): the default unit, the weight step per unit, the reps in a new
+ * drop, and version info.
+ */
 export function Settings() {
   const s = settings.value;
   const [count, setCount] = useState<number | null>(null);
@@ -69,6 +77,32 @@ export function Settings() {
         </p>
       </section>
 
+      <section class="settings-group" aria-labelledby="drop-title">
+        <h2 id="drop-title" class="group-title">
+          Drop sets
+        </h2>
+        <div class="settings-list">
+          <div class="settings-row">
+            <label for="drop-reps">Reps in a new drop</label>
+            <select
+              id="drop-reps"
+              value={String(s.dropReps)}
+              aria-describedby="drop-hint"
+              onChange={(e) => updateSettings({ dropReps: Number(e.currentTarget.value) })}
+            >
+              {withSaved(DROP_REPS_CHOICES, s.dropReps).map((c) => (
+                <option key={c} value={String(c)}>
+                  {c === 0 ? 'Leave empty' : c}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <p id="drop-hint" class="hint">
+          Filled in for you when you add a drop with + drop.
+        </p>
+      </section>
+
       <section class="settings-group" aria-labelledby="about-title">
         <h2 id="about-title" class="group-title">
           About
@@ -92,11 +126,14 @@ export function Settings() {
   );
 }
 
+/** The offered choices, plus the saved value if it isn't one (e.g. from a later version). */
+function withSaved(offered: readonly number[], value: number): readonly number[] {
+  return offered.includes(value) ? offered : [...offered, value].sort((a, b) => a - b);
+}
+
 function StepRow({ unit, label, value }: { unit: Unit; label: string; value: number }) {
   const id = `step-${unit}`;
-  const offered = WEIGHT_STEP_CHOICES[unit];
-  // A saved step that isn't offered (e.g. from a later version) is still shown.
-  const choices = offered.includes(value) ? offered : [...offered, value].sort((a, b) => a - b);
+  const choices = withSaved(WEIGHT_STEP_CHOICES[unit], value);
   return (
     <div class="settings-row">
       <label for={id}>{label}</label>

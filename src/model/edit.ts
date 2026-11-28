@@ -70,9 +70,25 @@ export function addSet(d: WorkoutDraft, exerciseId: string, set: SetDraft): Work
   return mapWeightExercise(d, exerciseId, (e) => ({ ...e, sets: [...e.sets, set] }));
 }
 
-/** + drop: adds an empty segment to a set. */
-export function addSegment(d: WorkoutDraft, exerciseId: string, setId: string): WorkoutDraft {
-  return mapSet(d, exerciseId, setId, (s) => ({ ...s, segments: [...s.segments, newSegment()] }));
+/**
+ * + drop: adds a segment to a set, with `reps` filled in (the Reps in a new drop setting;
+ * 0 leaves them empty) and the weight of the segment above, ready to step down with −.
+ * Pre-filled values aren't an entry, so they don't record the set's end time (see
+ * recordSetEntry).
+ */
+export function addSegment(
+  d: WorkoutDraft,
+  exerciseId: string,
+  setId: string,
+  reps = 0,
+): WorkoutDraft {
+  return mapSet(d, exerciseId, setId, (s) => ({
+    ...s,
+    segments: [
+      ...s.segments,
+      newSegment(reps > 0 ? String(reps) : '', s.segments[s.segments.length - 1]?.weight ?? ''),
+    ],
+  }));
 }
 
 /**
