@@ -385,6 +385,18 @@ function SetRow(props: SetRowProps) {
               >
                 <Icon name="info" size={18} />
               </button>
+              {isLast && set.segments.length === 1 && (
+                // Only the latest set, once it has no drops left (the latest drop has its
+                // own ✕); earlier sets are deleted from the long-press menu.
+                <button
+                  type="button"
+                  class="icon-button tiny"
+                  aria-label={`Delete ${label.toLowerCase()}`}
+                  onClick={removeThisSet}
+                >
+                  <Icon name="close" size={16} />
+                </button>
+              )}
             </div>
           </>
         ) : (

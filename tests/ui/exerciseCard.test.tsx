@@ -139,6 +139,24 @@ describe('set rows', () => {
     expect(removeButtons()).toEqual(['Remove drop 2 of set 2']);
   });
 
+  it('only the latest set has a delete ✕, and only while it has no drops; Undo restores', async () => {
+    const deleteButtons = () =>
+      screen
+        .queryAllByRole('button', { name: /^Delete set/ })
+        .map((b) => b.getAttribute('aria-label'));
+    expect(deleteButtons()).toEqual(['Delete set 2']);
+
+    await userEvent.click(within(row(1)).getByRole('button', { name: '+ drop' }));
+    expect(deleteButtons()).toEqual([]);
+    await userEvent.click(within(row(1)).getByRole('button', { name: 'Remove drop 1 of set 2' }));
+    expect(deleteButtons()).toEqual(['Delete set 2']);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete set 2' }));
+    expect(rows()).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(rows()).toHaveLength(2);
+  });
+
   it('the long-press menu offers edit, drop removal and delete for an earlier set', async () => {
     const items = await openMenu(0);
     expect(items.map((b) => b.textContent)).toEqual([
