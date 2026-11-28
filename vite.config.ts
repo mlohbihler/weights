@@ -58,6 +58,7 @@ export default defineConfig({
     target: 'es2022',
   },
   test: {
-    include: ['tests/unit/**/*.test.{ts,tsx}'],
+    include: ['tests/{unit,ui}/**/*.test.{ts,tsx}'],
+    setupFiles: ['tests/setup.ts'],
   },
 });

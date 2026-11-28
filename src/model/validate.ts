@@ -58,13 +58,18 @@ function persistExercise(e: ExerciseDraft): Exercise | null {
  * - Segments/intervals are kept only when every field parses.
  * - Sets are kept when they have a complete segment (and so an end time; see recordSetEntry).
  * - Exercises are kept once they have a name.
- * - The workout needs a valid date and start time and at least one kept exercise.
+ * - The workout needs a valid date and start time and at least one kept exercise, unless
+ *   `allowEmpty` is set: a workout that is already saved must stay saveable after its last
+ *   exercise is removed, or the removal would never be stored.
  * - endTime/endedAt are kept only when endTime is a valid time.
  */
-export function toPersistable(d: WorkoutDraft): WorkoutData | null {
+export function toPersistable(
+  d: WorkoutDraft,
+  { allowEmpty = false }: { allowEmpty?: boolean } = {},
+): WorkoutData | null {
   if (!isValidDate(d.date) || !isValidTime(d.startTime)) return null;
   const exercises = d.exercises.map(persistExercise).filter(notNull);
-  if (exercises.length === 0) return null;
+  if (exercises.length === 0 && !allowEmpty) return null;
   const w: WorkoutData = { id: d.id, date: d.date, startTime: d.startTime, exercises };
   if (isValidTime(d.endTime)) {
     w.endTime = d.endTime;
@@ -98,8 +103,9 @@ function exerciseToDraft(e: Exercise): ExerciseDraft {
       name: e.name,
       type: 'weights',
       unit: e.unit,
-      // A saved exercise's unit was already decided; don't let unit defaults change it.
+      // A saved exercise's type and unit were already decided; defaults must not change them.
       unitChosen: true,
+      typeChosen: true,
       sets: e.sets.map((set) => ({
         id: newId(),
         startedAt: set.startedAt,
@@ -118,6 +124,7 @@ function exerciseToDraft(e: Exercise): ExerciseDraft {
     name: e.name,
     type: 'cardio',
     metric: e.metric,
+    typeChosen: true,
     intervals: e.intervals.map((i) => ({
       id: newId(),
       duration: formatDuration(i.seconds),

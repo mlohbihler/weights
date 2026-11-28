@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
 import { getWorkout } from '../db/workouts';
 import { newWorkoutDraft } from '../model/draft';
@@ -17,13 +17,31 @@ import { dismissToast } from './toastStore';
 export function WorkoutPage({ id }: { id?: string }) {
   const [editor, setEditor] = useState<EditorStore | null>(null);
   const [notFound, setNotFound] = useState(false);
+  /** The editor this page owns (disposed on unmount or when replaced). */
+  const current = useRef<EditorStore | null>(null);
+  const unmounted = useRef(false);
+
+  // Layout effect: registered as the page mounts, so leaving at any moment disposes the
+  // editor (saving pending edits). A plain effect could still be pending at that point.
+  useLayoutEffect(
+    () => () => {
+      unmounted.current = true;
+      dismissToast();
+      void current.current?.dispose();
+    },
+    [],
+  );
 
   useEffect(() => {
-    if (editor && id !== undefined && editor.draft.value.id === id) return;
+    if (current.current && id !== undefined && current.current.draft.value.id === id) return;
+    setNotFound(false);
     let live = true;
-    let created: EditorStore | undefined;
+    const stillWanted = () => live && !unmounted.current;
     void (async () => {
       const db = await getDb();
+      // Don't create an editor nobody will show (and so nobody would dispose).
+      if (!stillWanted()) return;
+      let created: EditorStore;
       if (id === undefined) {
         created = createEditor(db, newWorkoutDraft(new Date()), {
           existing: false,
@@ -31,29 +49,24 @@ export function WorkoutPage({ id }: { id?: string }) {
         });
       } else {
         const w = await getWorkout(db, id);
-        if (!live) return;
+        if (!stillWanted()) return;
         if (!w) {
           setNotFound(true);
           return;
         }
         created = createEditor(db, toDraft(w), { existing: true });
       }
-      if (live) setEditor(created);
+      const previous = current.current;
+      current.current = created;
+      setEditor(created);
+      // Moving to another workout: save and close the one being left.
+      if (previous) void previous.dispose();
     })();
     return () => {
       live = false;
     };
-    // Only reacts to the route's id; an existing editor for the same id is kept.
+    // Only reacts to the route's id; the editor for the same id is kept.
   }, [id]);
-
-  // Save pending edits when leaving the page.
-  useEffect(() => {
-    if (!editor) return;
-    return () => {
-      dismissToast();
-      void editor.dispose();
-    };
-  }, [editor]);
 
   if (notFound) {
     return (

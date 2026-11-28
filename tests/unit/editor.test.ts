@@ -66,14 +66,43 @@ describe('editor autosave', () => {
     }
   });
 
+  it('a saved workout stays saveable after its last exercise is removed', async () => {
+    const ed = createEditor(db, empty(), { existing: false });
+    ed.update((d) => addExercise(d, { ...newWeightExercise('kg', 'Squat'), id: 'e' }));
+    await ed.flush();
+    ed.update((d) => ({ ...d, exercises: [] }));
+    await ed.flush();
+    expect(ed.status.value).toBe('saved');
+    expect((await getWorkout(db, 'w'))?.exercises).toEqual([]);
+    await ed.dispose();
+  });
+
   it('a saved workout reports incomplete when its draft becomes unsaveable', async () => {
     const ed = createEditor(db, empty(), { existing: false });
     ed.update((d) => addExercise(d, { ...newWeightExercise('kg', 'Squat'), id: 'e' }));
     await ed.flush();
-    ed.update((d) => mapExercise(d, 'e', (e) => ({ ...e, name: '' })));
+    ed.update((d) => ({ ...d, date: '' }));
     await ed.flush();
     expect(ed.status.value).toBe('incomplete');
-    expect((await getWorkout(db, 'w'))?.exercises[0]?.name).toBe('Squat'); // last good save kept
+    expect((await getWorkout(db, 'w'))?.date).toBe('2026-11-27'); // last good save kept
+    await ed.dispose();
+  });
+
+  it('a new workout with no named exercise is still not saved', async () => {
+    const ed = createEditor(db, empty(), { existing: false });
+    ed.update((d) => addExercise(d, { ...newWeightExercise('kg', '  '), id: 'e' }));
+    await ed.flush();
+    expect(ed.status.value).toBe('new');
+    expect(await getWorkout(db, 'w')).toBeUndefined();
+    await ed.dispose();
+  });
+
+  it('an existing workout loaded with no exercises does not resave unchanged', async () => {
+    await createEditor(db, empty(), { existing: false }).flush(); // nothing saved
+    const ed = createEditor(db, empty(), { existing: true });
+    await ed.flush();
+    expect(ed.status.value).toBe('saved');
+    expect(await getWorkout(db, 'w')).toBeUndefined();
     await ed.dispose();
   });
 

@@ -8,7 +8,7 @@ import type { WorkoutData } from '../model/types';
 
 /**
  * - new: never saved and nothing saveable yet
- * - incomplete: saved before, but the current draft can't be saved (e.g. no named exercise)
+ * - incomplete: saved before, but the current draft can't be saved (e.g. an invalid date)
  * - saving / saved / error: as they say
  */
 export type SaveStatus = 'new' | 'incomplete' | 'saving' | 'saved' | 'error';
@@ -39,6 +39,11 @@ export interface EditorOptions {
 
 const active = new Set<Editor>();
 
+/** How many editors are open (not yet disposed). For tests: catches leaked editors. */
+export function activeEditorCount(): number {
+  return active.size;
+}
+
 /** Saves pending edits in every open editor (e.g. before reloading for an update). */
 export async function flushAllEditors(): Promise<void> {
   await Promise.all([...active].map((e) => e.flush()));
@@ -54,14 +59,17 @@ export function createEditor(db: Db, initial: WorkoutDraft, opts: EditorOptions)
   const draft = signal(initial);
   const persisted = signal(existing);
   const status = signal<SaveStatus>(existing ? 'saved' : 'new');
-  let lastSaved: WorkoutData | null = existing ? toPersistable(initial) : null;
+  let lastSaved: WorkoutData | null = existing
+    ? toPersistable(initial, { allowEmpty: true })
+    : null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let chain: Promise<void> = Promise.resolve();
   let disposed = false;
 
   async function saveNow(): Promise<void> {
     if (disposed) return;
-    const data = toPersistable(draft.value);
+    // Once saved, a workout stays saveable with no exercises (see toPersistable).
+    const data = toPersistable(draft.value, { allowEmpty: persisted.value });
     if (!data) {
       status.value = persisted.value ? 'incomplete' : 'new';
       return;

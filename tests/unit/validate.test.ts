@@ -156,6 +156,23 @@ describe('toPersistable', () => {
   });
 });
 
+describe('toPersistable allowEmpty', () => {
+  it('saves a workout with no exercises only when allowed', () => {
+    const d = { ...exampleDraft(), exercises: [] };
+    expect(toPersistable(d)).toBeNull();
+    expect(toPersistable(d, { allowEmpty: true })).toEqual({
+      id: 'w1',
+      date: '2026-11-27',
+      startTime: '18:00',
+      exercises: [],
+    });
+  });
+
+  it('still needs a valid date and start time', () => {
+    expect(toPersistable({ ...exampleDraft(), date: '' }, { allowEmpty: true })).toBeNull();
+  });
+});
+
 describe('toDraft', () => {
   it('round-trips through toPersistable', () => {
     const data = toPersistable({ ...exampleDraft(), endTime: '19:05', endedAt: 1000 });
@@ -165,6 +182,9 @@ describe('toDraft', () => {
       '1:30',
     );
     expect(samePersisted(toPersistable(draft), data)).toBe(true);
+    // Loaded exercises keep their type and unit: defaults must not change them.
+    expect(draft.exercises.map((e) => e.typeChosen)).toEqual([true, true]);
+    expect(draft.exercises[0]?.type === 'weights' && draft.exercises[0].unitChosen).toBe(true);
     const sets = draft.exercises[0]?.type === 'weights' ? draft.exercises[0].sets : [];
     expect(sets.map((x) => [x.startedAt, x.endedAt])).toEqual([
       [1000, 1050],
