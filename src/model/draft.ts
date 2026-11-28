@@ -1,4 +1,4 @@
-import type { CardioMetric, Unit } from './types';
+import type { CardioMetric, Exercise, Unit, WorkoutData } from './types';
 import { localDate, localTime } from './time';
 
 /**
@@ -37,6 +37,12 @@ export interface WeightExerciseDraft {
   unitChosen?: boolean;
   /** True once the user picks the type themselves; stops name-based type defaults. */
   typeChosen?: boolean;
+  /**
+   * Copied from the last workout when this one was created (see copyExercisesFrom). Until
+   * something is entered into it, it doesn't make a new workout worth saving, so opening
+   * New workout and leaving again stores nothing (see toPersistable).
+   */
+  planned?: boolean;
   sets: SetDraft[];
 }
 
@@ -44,6 +50,8 @@ export interface CardioExerciseDraft {
   id: string;
   /** See WeightExerciseDraft.typeChosen. */
   typeChosen?: boolean;
+  /** See WeightExerciseDraft.planned. */
+  planned?: boolean;
   name: string;
   type: 'cardio';
   metric: CardioMetric;
@@ -60,6 +68,8 @@ export interface WorkoutDraft {
   endTime: string;
   endedAt?: number;
   exercises: ExerciseDraft[];
+  /** Date of the workout the exercises were copied from (see copyExercisesFrom). Not saved. */
+  copiedFrom?: string;
 }
 
 export const newId = (): string => crypto.randomUUID();
@@ -72,6 +82,26 @@ export function newWorkoutDraft(now: Date): WorkoutDraft {
     endTime: '',
     exercises: [],
   };
+}
+
+/**
+ * Starts a new workout with the exercises of the one before it, in the same order, on the
+ * assumption that the workout will be the same: names, types and units, but no sets. The
+ * copies are marked `planned`. Their type and unit aren't marked as chosen, so renaming a
+ * copy picks up the new name's defaults just as typing it would.
+ */
+export function copyExercisesFrom(
+  draft: WorkoutDraft,
+  previous: Pick<WorkoutData, 'date' | 'exercises'> | undefined,
+): WorkoutDraft {
+  if (!previous || previous.exercises.length === 0) return draft;
+  return { ...draft, exercises: previous.exercises.map(planExercise), copiedFrom: previous.date };
+}
+
+function planExercise(e: Exercise): ExerciseDraft {
+  return e.type === 'weights'
+    ? { ...newWeightExercise(e.unit, e.name), planned: true }
+    : { ...newCardioExercise(e.name), metric: e.metric, planned: true };
 }
 
 export function newSegment(reps = '', weight = ''): SegmentDraft {

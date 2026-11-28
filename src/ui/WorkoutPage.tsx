@@ -1,12 +1,28 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
-import { getWorkout } from '../db/workouts';
-import { newWorkoutDraft } from '../model/draft';
+import type { Db } from '../db/schema';
+import { findPreviousWorkout, getWorkout } from '../db/workouts';
+import { copyExercisesFrom, newWorkoutDraft, type WorkoutDraft } from '../model/draft';
 import { toDraft } from '../model/validate';
 import { navigate } from '../router';
 import { createEditor, type Editor as EditorStore } from '../state/editor';
 import { Editor } from './Editor';
 import { dismissToast } from './toastStore';
+
+/** A new workout, starting with the last workout's exercises (see copyExercisesFrom). */
+async function newDraft(db: Db): Promise<WorkoutDraft> {
+  const draft = newWorkoutDraft(new Date());
+  try {
+    return copyExercisesFrom(
+      draft,
+      await findPreviousWorkout(db, [draft.date, draft.startTime, draft.id]),
+    );
+  } catch (e) {
+    // Starting empty is better than not starting.
+    console.error('Could not read the last workout', e);
+    return draft;
+  }
+}
 
 /**
  * Loads (or, without an id, creates) a workout and shows the editor. When a new
@@ -43,7 +59,9 @@ export function WorkoutPage({ id }: { id?: string }) {
       if (!stillWanted()) return;
       let created: EditorStore;
       if (id === undefined) {
-        created = createEditor(db, newWorkoutDraft(new Date()), {
+        const draft = await newDraft(db);
+        if (!stillWanted()) return;
+        created = createEditor(db, draft, {
           existing: false,
           onFirstSave: (newId) => navigate(`/workout/${newId}`, { replace: true }),
         });

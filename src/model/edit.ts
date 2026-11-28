@@ -222,10 +222,40 @@ export function isFresh(e: ExerciseDraft): boolean {
     : e.intervals.every((i) => !i.duration.trim() && !i.value.trim());
 }
 
+/** A copy from the last workout that nothing has been entered into yet (see `planned`). */
+export function isUntouchedCopy(e: ExerciseDraft): boolean {
+  return e.planned === true && isFresh(e);
+}
+
 /**
- * Switches an exercise between weights and cardio, keeping its id and name. Only for
- * fresh exercises (see isFresh); otherwise returns it unchanged, so entered data is never
- * thrown away. `chosen` marks a switch the user made (rather than a default).
+ * Removes the copied exercises that are still untouched, for a workout that turns out
+ * different from the last one. Anything with entries stays. `restore` puts back the ones
+ * that are missing, at their old positions.
+ */
+export function removeCopies(d: WorkoutDraft): Removal {
+  const removed = d.exercises
+    .map((exercise, index) => ({ exercise, index }))
+    .filter(({ exercise }) => isUntouchedCopy(exercise));
+  if (removed.length === 0) return { draft: d, restore: (c) => c };
+  return {
+    draft: { ...d, exercises: d.exercises.filter((e) => !isUntouchedCopy(e)) },
+    restore: (c) => {
+      let exercises = c.exercises;
+      // In ascending order, so each lands where it was relative to the ones before it.
+      for (const { exercise, index } of removed) {
+        if (exercises.some((e) => e.id === exercise.id)) continue;
+        exercises = insertAt(exercises, Math.min(index, exercises.length), exercise);
+      }
+      return exercises === c.exercises ? c : { ...c, exercises };
+    },
+  };
+}
+
+/**
+ * Switches an exercise between weights and cardio, keeping its id, name and whether it is
+ * a copy. Only for fresh exercises (see isFresh); otherwise returns it unchanged, so
+ * entered data is never thrown away. `chosen` marks a switch the user made (rather than a
+ * default).
  */
 export function changeType(
   e: ExerciseDraft,
@@ -236,5 +266,10 @@ export function changeType(
   if (e.type === type || !isFresh(e))
     return chosen && e.type === type ? { ...e, typeChosen: true } : e;
   const next = type === 'weights' ? newWeightExercise(unit, e.name) : newCardioExercise(e.name);
-  return { ...next, id: e.id, ...(chosen || e.typeChosen ? { typeChosen: true } : {}) };
+  return {
+    ...next,
+    id: e.id,
+    ...(chosen || e.typeChosen ? { typeChosen: true } : {}),
+    ...(e.planned ? { planned: true } : {}),
+  };
 }

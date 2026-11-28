@@ -567,6 +567,17 @@ select:focus {
   border-color: var(--accent);
   color: var(--accent);
 }
+/* "Exercises from your workout on …" with Clear, above the copied exercises. */
+.copied-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.copied-note .link.small {
+  flex: none;
+  margin: 0 -0.5rem 0 0;
+}
 .add-exercise {
   width: 100%;
   margin-top: 0.75rem;

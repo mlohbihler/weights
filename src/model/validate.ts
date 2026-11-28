@@ -7,6 +7,7 @@ import type {
   WorkoutDraft,
 } from './draft';
 import { newId } from './draft';
+import { isUntouchedCopy } from './edit';
 import { formatDuration, parseAmount, parseDuration, parseReps } from './parse';
 import { isValidDate, isValidTime } from './time';
 import type { Exercise, Interval, Segment, WeightSet, WorkoutData } from './types';
@@ -58,9 +59,11 @@ function persistExercise(e: ExerciseDraft): Exercise | null {
  * - Segments/intervals are kept only when every field parses.
  * - Sets are kept when they have a complete segment (and so an end time; see recordSetEntry).
  * - Exercises are kept once they have a name.
- * - The workout needs a valid date and start time and at least one kept exercise, unless
- *   `allowEmpty` is set: a workout that is already saved must stay saveable after its last
- *   exercise is removed, or the removal would never be stored.
+ * - The workout needs a valid date and start time and at least one kept exercise that
+ *   isn't an untouched copy from the last workout (see copyExercisesFrom), so a new
+ *   workout is first saved when something is entered. Copies are then saved with it.
+ * - `allowEmpty` lifts that: a workout that is already saved must stay saveable after its
+ *   last exercise is removed, or the removal would never be stored.
  * - endTime/endedAt are kept only when endTime is a valid time.
  */
 export function toPersistable(
@@ -69,13 +72,18 @@ export function toPersistable(
 ): WorkoutData | null {
   if (!isValidDate(d.date) || !isValidTime(d.startTime)) return null;
   const exercises = d.exercises.map(persistExercise).filter(notNull);
-  if (exercises.length === 0 && !allowEmpty) return null;
+  if (!allowEmpty && !d.exercises.some(startsWorkout)) return null;
   const w: WorkoutData = { id: d.id, date: d.date, startTime: d.startTime, exercises };
   if (isValidTime(d.endTime)) {
     w.endTime = d.endTime;
     if (d.endedAt !== undefined) w.endedAt = d.endedAt;
   }
   return w;
+}
+
+/** Whether the exercise makes a new workout worth saving (see toPersistable). */
+function startsWorkout(e: ExerciseDraft): boolean {
+  return normalizeName(e.name) !== '' && !isUntouchedCopy(e);
 }
 
 /** True when two persistable values would store the same thing (used to skip no-op saves). */

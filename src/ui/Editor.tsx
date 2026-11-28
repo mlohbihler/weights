@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
 import { listNames } from '../db/names';
 import { deleteWorkout } from '../db/workouts';
-import { newWeightExercise } from '../model/draft';
+import { newWeightExercise, type WorkoutDraft } from '../model/draft';
 import { canResume, endWorkout, resumeRemainingMs, resumeWorkout } from '../model/endWindow';
-import { addExercise } from '../model/edit';
+import { addExercise, isUntouchedCopy, removeCopies } from '../model/edit';
 import { formatDay, formatTimeRange } from '../model/format';
 import { isValidDate, isValidTime } from '../model/time';
 import type { ExerciseName } from '../model/types';
@@ -16,6 +16,7 @@ import { ExerciseItem } from './ExerciseItem';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
 import { PageHeader } from './PageHeader';
+import { showToast } from './toastStore';
 
 const STATUS_TEXT: Record<SaveStatus, string> = {
   new: 'Not saved yet',
@@ -45,9 +46,22 @@ export function Editor({ editor }: { editor: EditorStore }) {
 
   const status = editor.status.value;
   const menuButton = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   function closeMenu(returnFocus: boolean) {
     setMenuOpen(false);
     if (returnFocus) menuButton.current?.focus();
+  }
+
+  /** Different workout today: drop the exercises copied from the last one. */
+  function clearCopies() {
+    const { draft, restore } = removeCopies(editor.draft.value);
+    editor.update(() => draft);
+    // The note goes away with them; adding an exercise is the likely next step.
+    addButton.current?.focus();
+    showToast('Removed the copied exercises', {
+      label: 'Undo',
+      run: () => editor.update(restore),
+    });
   }
 
   return (
@@ -126,6 +140,22 @@ export function Editor({ editor }: { editor: EditorStore }) {
         </label>
       </div>
 
+      {!editor.persisted.value &&
+        d.copiedFrom !== undefined &&
+        d.exercises.some(isUntouchedCopy) && (
+          <div class="copied-note">
+            <p class="hint">Exercises from your last workout ({formatDay(d.copiedFrom)}).</p>
+            <button
+              type="button"
+              class="link small"
+              aria-label="Clear copied exercises"
+              onClick={clearCopies}
+            >
+              Clear
+            </button>
+          </div>
+        )}
+
       {d.exercises.map((e) => (
         <ExerciseItem
           key={e.id}
@@ -137,6 +167,7 @@ export function Editor({ editor }: { editor: EditorStore }) {
       ))}
 
       <button
+        ref={addButton}
         type="button"
         class="button add-exercise"
         onClick={() =>
@@ -160,6 +191,15 @@ export function Editor({ editor }: { editor: EditorStore }) {
       )}
     </article>
   );
+}
+
+/** Why End workout is disabled before the first save: what it takes to start the workout. */
+function startHint(d: WorkoutDraft): string {
+  const copies = d.exercises.filter(isUntouchedCopy);
+  if (copies.length === 0) return 'Add an exercise to start the workout.';
+  return copies.some((e) => e.type === 'weights')
+    ? 'Start a set to begin the workout.'
+    : 'Fill in an interval to begin the workout.';
 }
 
 /** End workout / Resume (for 10 minutes) / editable end time afterwards. */
@@ -194,7 +234,7 @@ function WorkoutEnd({ editor }: { editor: EditorStore }) {
         </button>
         {!editor.persisted.value && (
           <p id="end-hint" class="hint">
-            Add an exercise to start the workout.
+            {startHint(d)}
           </p>
         )}
       </div>

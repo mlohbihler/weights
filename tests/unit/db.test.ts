@@ -6,6 +6,7 @@ import {
   countWorkouts,
   deleteWorkout,
   findLastUse,
+  findPreviousWorkout,
   getWorkout,
   listWorkoutsPage,
   saveWorkout,
@@ -188,6 +189,31 @@ describe('findLastUse', () => {
 
   it('returns undefined with no history', async () => {
     expect(await findLastUse(db, 'Chest press', now)).toBeUndefined();
+  });
+});
+
+describe('findPreviousWorkout', () => {
+  const now: [string, string, string] = ['2026-11-27', '18:00', 'current'];
+  const previousId = async () => (await findPreviousWorkout(db, now))?.id;
+
+  it('finds the most recent earlier workout, ignoring the current and later ones', async () => {
+    await saveWorkout(db, workout('older', '2026-11-20', '18:00', [chest]));
+    await saveWorkout(db, workout('last', '2026-11-27', '07:00', [chest, step]));
+    await saveWorkout(db, workout('current', '2026-11-27', '18:00', [step]));
+    await saveWorkout(db, workout('later', '2026-11-28', '07:00', [step]));
+    expect(await previousId()).toBe('last');
+  });
+
+  it('skips workouts without exercises', async () => {
+    await saveWorkout(db, workout('last', '2026-11-20', '18:00', [chest]));
+    await saveWorkout(db, workout('emptied', '2026-11-25', '18:00', []));
+    expect(await previousId()).toBe('last');
+  });
+
+  it('returns undefined when there is no earlier workout with exercises', async () => {
+    expect(await previousId()).toBeUndefined();
+    await saveWorkout(db, workout('emptied', '2026-11-25', '18:00', []));
+    expect(await previousId()).toBeUndefined();
   });
 });
 

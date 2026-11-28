@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkoutDraft } from '../../src/model/draft';
-import { newWeightExercise, startSet } from '../../src/model/draft';
+import { copyExercisesFrom, newWeightExercise, startSet } from '../../src/model/draft';
+import { addExercise, addSet, editInterval } from '../../src/model/edit';
 import {
   nameKey,
   normalizeName,
@@ -170,6 +171,61 @@ describe('toPersistable allowEmpty', () => {
 
   it('still needs a valid date and start time', () => {
     expect(toPersistable({ ...exampleDraft(), date: '' }, { allowEmpty: true })).toBeNull();
+  });
+});
+
+describe('toPersistable with exercises copied from the last workout', () => {
+  const copied = (): WorkoutDraft =>
+    copyExercisesFrom(
+      { id: 'w', date: '2026-11-28', startTime: '09:30', endTime: '', exercises: [] },
+      {
+        date: '2026-11-25',
+        exercises: [
+          { id: 'a', name: 'Squat', type: 'weights', unit: 'kg', sets: [] },
+          { id: 'b', name: 'Bike', type: 'cardio', metric: 'level', intervals: [] },
+        ],
+      },
+    );
+  const names = (d: WorkoutDraft) => toPersistable(d)?.exercises.map((e) => e.name);
+
+  it('saves nothing while the copies are untouched, renamed or not', () => {
+    const d = copied();
+    expect(toPersistable(d)).toBeNull();
+    const renamed = { ...d, exercises: d.exercises.map((e) => ({ ...e, name: `${e.name} 2` })) };
+    expect(toPersistable(renamed)).toBeNull();
+  });
+
+  it('saves all of them once a set is started in one', () => {
+    const d = copied();
+    const [squat, bike] = d.exercises;
+    const started = addSet(d, squat?.id ?? '', startSet(1000, '100'));
+    // The started set has no reps yet, so it isn't kept; the copies are.
+    expect(toPersistable(started)?.exercises).toEqual([
+      { id: squat?.id, name: 'Squat', type: 'weights', unit: 'kg', sets: [] },
+      { id: bike?.id, name: 'Bike', type: 'cardio', metric: 'level', intervals: [] },
+    ]);
+  });
+
+  it('saves all of them once an interval is filled in, or an exercise is added by hand', () => {
+    const d = copied();
+    const bike = d.exercises[1];
+    const intervalId = bike?.type === 'cardio' ? (bike.intervals[0]?.id ?? '') : '';
+    expect(names(editInterval(d, bike?.id ?? '', intervalId, 'duration', '5:00'))).toEqual([
+      'Squat',
+      'Bike',
+    ]);
+    expect(names(addExercise(d, newWeightExercise('kg', 'Curl')))).toEqual([
+      'Squat',
+      'Bike',
+      'Curl',
+    ]);
+  });
+
+  it('keeps untouched copies in a workout that is already saved', () => {
+    expect(toPersistable(copied(), { allowEmpty: true })?.exercises.map((e) => e.name)).toEqual([
+      'Squat',
+      'Bike',
+    ]);
   });
 });
 

@@ -90,7 +90,7 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
 - **Set timing:** **Start set** creates the set row and records `startedAt`. The first reps entry in that set (typed or with − / +) records `endedAt` (`recordSetEntry`); later edits don't move it. Weight changes (typed or with − / +) don't count, since the weight is usually adjusted while setting up, before lifting. A started set with nothing entered isn't saved.
 - An interval is complete when the duration parses (`m:ss`, `mm:ss`, or plain seconds) to > 0 and `value` is a number.
 - An exercise is persisted when it has a name; its incomplete sets, segments and intervals are left out.
-- A workout is persisted once it has a valid date and start time and at least one persisted exercise.
+- A workout is persisted once it has a valid date and start time and at least one persisted exercise that isn't an untouched copy from the last workout (see the editor below). So opening **+ New workout** and leaving stores nothing, even with copied exercises showing: the workout is first saved when a set is started, an interval is filled in, or an exercise is added by hand. The copies are then saved with it, including any that go unused, so a skipped exercise stays in the routine for next time until it's removed.
 - Incomplete rows stay in the UI, flagged subtly (for example a dimmed border), until they're finished or removed.
 - A small "Saved ✓" indicator gives feedback without needing a save button.
 
@@ -98,8 +98,9 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
 
 **Screens**
 
-1. **History** (`#/`): workouts newest first (by date, then start time), grouped by month, loading more pages as you scroll (infinite scroll with a sentinel element and `IntersectionObserver`). Each card shows the date, the time range and duration ("10:05–11:12 · 1h 07m", or an "In progress" badge if not ended) and a one-line summary ("Chest press 4×, Step machine 5:00"). A floating **+ New workout** button defaults to now.
+1. **History** (`#/`): workouts newest first (by date, then start time), grouped by month, loading more pages as you scroll (infinite scroll with a sentinel element and `IntersectionObserver`). Each card shows the date, the time range and duration ("10:05–11:12 · 1h 07m", or an "In progress" badge if not ended) and a one-line summary ("Chest press 4×, Step machine 5:00"). A floating **+ New workout** button defaults to now and starts with the last workout's exercises (see below).
 2. **Workout editor** (`#/workout/<id>`): date and start-time pickers, then one card per exercise:
+   - **A new workout starts as a copy of the last one** (`findPreviousWorkout`, `copyExercisesFrom`): the exercises of the most recent earlier workout that has any, in the same order, with their types and units but no sets, on the assumption that the workout will be the same. A note above them ("Exercises from your last workout (Wed, Nov 25).") offers **Clear**, with Undo, for a day that's different; single exercises go with their ✕ as usual. Copies get the name defaults as if the name had been typed, so renaming one picks up the new name's type and unit. Until the workout is first saved, the hint under **End workout** says what starts it ("Start a set to begin the workout.").
    - Name combo box, a weights/cardio toggle (only while nothing has been entered, so switching never discards data; a known name sets the type unless the user chose it), and a unit select (kg/lb, or level).
    - Weights: numbered set rows. Only the latest set shows editing controls (`[reps] at [weight]` steppers and **+ drop**); once a new set is started, earlier sets collapse to a compact read-only line ("8 at 110 ↓ 4 at 97.5 kg"). **Long-press** a set (or right-click; keyboard: Enter on the set number) for its options menu: **Edit set** (reopens an earlier set, with a **Done** link; starting a new set closes it again), **Remove drop N**, **Delete set**, Cancel. A plain tap on the set number explains the long press. There are no delete icons on set rows, so a stray tap can't remove anything.
      - A new exercise has no sets. The **Start set** button (big, at the foot of the exercise card) adds a row and records its start time, so you press it as you begin lifting.
@@ -160,7 +161,7 @@ weights/
     router.ts          # hash router (a signal holding the current route)
     db/
       schema.ts        # openDB + migrations
-      workouts.ts      # CRUD, list by date
+      workouts.ts      # CRUD, list by date, last use of an exercise, previous workout
       names.ts         # exerciseNames cache
       persist.ts       # navigator.storage.persist() on first save
     model/
@@ -182,8 +183,8 @@ weights/
       CardioCard.tsx
       TypeToggle.tsx
       History.tsx
-      WorkoutPage.tsx  # workout header + ⋯ menu (Delete…); body becomes the editor in M4
-      Editor.tsx
+      WorkoutPage.tsx  # loads the workout, or starts a new one from the last one's exercises
+      Editor.tsx       # header with ⋯ menu (Delete…), date and time, exercise cards, End / Resume
       ExerciseCard.tsx
       Combobox.tsx     # name field + suggestions (filterNames.ts in model/)
       Toast.tsx        # undo + update banner (store in toastStore.ts)
@@ -232,6 +233,7 @@ Milestones 1–4 give a usable weights log. Cardio, the combo box and the PWA la
 7. **Set timing:** **Start set** records each set's start; the first reps entry records its end (weight changes don't). Shown only under a set's details, and used for set duration and rest times. Cardio intervals have no timestamps.
 8. **Deleting workouts:** needs confirmation and is permanent; workouts are expected to pile up over years, so the history is paged.
 9. **Weight defaults:** first set = heaviest weight from the last workout with the exercise; later sets = lowest weight of the previous set. The unit defaults to the one used last time.
+10. **New workouts:** start with the last workout's exercises in the same order, on the assumption that the workout will be the same. Copies are saved with the workout once something is entered, even if unused.
 
 ## 10. Later
 

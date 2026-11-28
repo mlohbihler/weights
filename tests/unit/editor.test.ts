@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openWeightsDb, type Db } from '../../src/db/schema';
 import { getWorkout } from '../../src/db/workouts';
 import type { WorkoutDraft } from '../../src/model/draft';
-import { newWeightExercise, startSet } from '../../src/model/draft';
+import { copyExercisesFrom, newWeightExercise, startSet } from '../../src/model/draft';
 import { addExercise, addSet, editSegment, mapExercise } from '../../src/model/edit';
 import { createEditor } from '../../src/state/editor';
 
@@ -38,6 +38,28 @@ describe('editor autosave', () => {
 
     await ed.flush();
     expect(onFirstSave).toHaveBeenCalledTimes(1);
+    await ed.dispose();
+  });
+
+  it('a new workout of copied exercises is saved once something is entered', async () => {
+    const onFirstSave = vi.fn();
+    const draft = copyExercisesFrom(empty(), {
+      date: '2026-11-25',
+      exercises: [
+        { id: 'a', name: 'Squat', type: 'weights', unit: 'kg', sets: [] },
+        { id: 'b', name: 'Bike', type: 'cardio', metric: 'level', intervals: [] },
+      ],
+    });
+    const ed = createEditor(db, draft, { existing: false, onFirstSave });
+    await ed.flush();
+    expect(ed.status.value).toBe('new');
+    expect(await getWorkout(db, 'w')).toBeUndefined();
+
+    ed.update((d) => addSet(d, d.exercises[0]?.id ?? '', startSet(1000, '100')));
+    await ed.flush();
+    expect(ed.status.value).toBe('saved');
+    expect((await getWorkout(db, 'w'))?.exercises.map((e) => e.name)).toEqual(['Squat', 'Bike']);
+    expect(onFirstSave).toHaveBeenCalledWith('w');
     await ed.dispose();
   });
 

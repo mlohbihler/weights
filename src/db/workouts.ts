@@ -82,6 +82,25 @@ export async function deleteWorkout(db: Db, id: string): Promise<boolean> {
 }
 
 /**
+ * The most recent workout before `before` that has any exercises: the one a new workout
+ * copies its exercises from (see copyExercisesFrom). Workouts left without exercises are
+ * skipped, since they say nothing about what the next one will be.
+ */
+export async function findPreviousWorkout(
+  db: Db,
+  before: WorkoutOrderKey,
+): Promise<Workout | undefined> {
+  const tx = db.transaction('workouts');
+  let cursor = await tx.store
+    .index('order')
+    .openCursor(IDBKeyRange.upperBound(before, true), 'prev');
+  while (cursor && cursor.value.exercises.length === 0) cursor = await cursor.continue();
+  const found = cursor?.value;
+  await tx.done;
+  return found;
+}
+
+/**
  * How an exercise was done in the most recent workout before `before` that has at least
  * one set of it: its unit, and the heaviest weight in that unit. Exercises are matched by
  * name, case-insensitively; cardio exercises with the same name are ignored. If the

@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkoutDraft } from '../../src/model/draft';
-import { newCardioExercise, newWeightExercise, startSet } from '../../src/model/draft';
+import {
+  copyExercisesFrom,
+  newCardioExercise,
+  newWeightExercise,
+  startSet,
+} from '../../src/model/draft';
 import {
   addExercise,
   addInterval,
   changeType,
   editInterval,
   isFresh,
+  isUntouchedCopy,
+  removeCopies,
   removeInterval,
   addSegment,
   addSet,
@@ -131,5 +138,61 @@ describe('changeType', () => {
     const typed = { ...c, intervals: [{ id: 'i', duration: '5', value: '' }] };
     expect(isFresh(c)).toBe(true);
     expect(changeType(typed, 'weights', 'kg', true)).toBe(typed);
+  });
+});
+
+describe('exercises copied from the last workout', () => {
+  const copied = () =>
+    copyExercisesFrom(base(), {
+      date: '2026-11-25',
+      exercises: [
+        { id: 'a', name: 'Squat', type: 'weights', unit: 'kg', sets: [] },
+        { id: 'b', name: 'Bike', type: 'cardio', metric: 'level', intervals: [] },
+        { id: 'c', name: 'Curl', type: 'weights', unit: 'kg', sets: [] },
+      ],
+    });
+  const names = (d: WorkoutDraft) => d.exercises.map((e) => e.name);
+
+  it('a copy is untouched until something is entered into it', () => {
+    const d = copied();
+    const [squat, bike] = d.exercises;
+    expect(d.exercises.every(isUntouchedCopy)).toBe(true);
+    const started = addSet(d, squat?.id ?? '', startSet(0, '100'));
+    expect(started.exercises.map(isUntouchedCopy)).toEqual([false, true, true]);
+    const intervalId = bike?.type === 'cardio' ? (bike.intervals[0]?.id ?? '') : '';
+    const typed = editInterval(d, bike?.id ?? '', intervalId, 'value', '8');
+    expect(typed.exercises.map(isUntouchedCopy)).toEqual([true, false, true]);
+    expect(isUntouchedCopy(newWeightExercise('kg', 'Row'))).toBe(false);
+  });
+
+  it('changing the type of a copy keeps it a copy', () => {
+    const [squat] = copied().exercises;
+    if (!squat) throw new Error('no copy');
+    expect(changeType(squat, 'cardio', 'kg', false)).toMatchObject({
+      type: 'cardio',
+      planned: true,
+    });
+    expect(changeType(squat, 'cardio', 'kg', true)).toMatchObject({
+      typeChosen: true,
+      planned: true,
+    });
+  });
+
+  it('Clear removes only the untouched copies, and Undo puts them back in place', () => {
+    let d = copied();
+    d = addSet(d, d.exercises[0]?.id ?? '', startSet(0, '100'));
+    d = addExercise(d, { ...newWeightExercise('kg', 'Row'), id: 'row' });
+    const { draft, restore } = removeCopies(d);
+    expect(names(draft)).toEqual(['Squat', 'Row']);
+    const restored = restore(draft);
+    expect(names(restored)).toEqual(['Squat', 'Bike', 'Curl', 'Row']);
+    expect(restore(restored)).toBe(restored);
+  });
+
+  it('Clear with no untouched copies changes nothing', () => {
+    const d = withSets();
+    const { draft, restore } = removeCopies(d);
+    expect(draft).toBe(d);
+    expect(restore(d)).toBe(d);
   });
 });
