@@ -12,7 +12,7 @@ import type { Editor as EditorStore, SaveStatus } from '../state/editor';
 import { DEFAULT_UNIT } from '../state/settings';
 import { navigate } from '../router';
 import { ConfirmDialog } from './ConfirmDialog';
-import { ExerciseCard } from './ExerciseCard';
+import { ExerciseItem } from './ExerciseItem';
 
 const STATUS_TEXT: Record<SaveStatus, string> = {
   new: 'Not saved yet',
@@ -119,25 +119,9 @@ export function Editor({ editor }: { editor: EditorStore }) {
         ))}
       </datalist>
 
-      {d.exercises.map((e) =>
-        e.type === 'weights' ? (
-          <ExerciseCard key={e.id} editor={editor} exercise={e} />
-        ) : (
-          <section key={e.id} class="exercise-card">
-            <h3>
-              {e.name} <span class="unit">{e.metric}</span>
-            </h3>
-            <ol class="readonly">
-              {e.intervals.map((iv) => (
-                <li key={iv.id}>
-                  {iv.duration} at {iv.value}
-                </li>
-              ))}
-            </ol>
-            <p class="hint">Cardio editing arrives in the next milestone.</p>
-          </section>
-        ),
-      )}
+      {d.exercises.map((e) => (
+        <ExerciseItem key={e.id} editor={editor} exercise={e} names={names} />
+      ))}
 
       <button
         type="button"

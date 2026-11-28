@@ -543,3 +543,42 @@ select:focus {
     color: #3fb950;
   }
 }
+
+/* Type toggle and cardio */
+.type-toggle {
+  display: inline-flex;
+  margin-top: 0.5rem;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg);
+}
+.type-toggle button {
+  min-height: 34px;
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.type-toggle button.selected {
+  background: var(--surface);
+  box-shadow:
+    var(--shadow),
+    0 0 0 1px var(--border);
+  color: var(--fg);
+}
+.metric-label {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.segment input.duration {
+  width: 5rem;
+}
+.total {
+  margin-top: 0.4rem;
+  font-variant-numeric: tabular-nums;
+}

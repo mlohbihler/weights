@@ -21,6 +21,7 @@ import { nameKey } from '../model/validate';
 import type { Editor } from '../state/editor';
 import { DEFAULT_UNIT } from '../state/settings';
 import { showToast } from './toastStore';
+import { TypeToggle } from './TypeToggle';
 
 /** Wait this long after the name stops changing before looking up its last use. */
 const LOOKUP_DELAY_MS = 400;
@@ -108,6 +109,7 @@ export function ExerciseCard({ editor, exercise: ex }: Props) {
           ✕
         </button>
       </div>
+      <TypeToggle editor={editor} exercise={ex} />
 
       {ex.sets.length > 0 && (
         <ol class="sets">

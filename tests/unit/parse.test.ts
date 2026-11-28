@@ -35,10 +35,14 @@ describe('parseDuration', () => {
     ['12:05', 725],
     ['90:00', 5400],
     ['1:02:03', 3723],
+    ['1.30', 90],
+    ['12.05', 725],
+    ['1.02.03', 3723],
   ])('parses %j', (input, expected) => expect(parseDuration(input)).toBe(expected));
 
-  it.each(['', '0', '0:00', '1:60', '1:5', '1:60:00', 'a:bc', '1:30:'])('rejects %j', (input) =>
-    expect(parseDuration(input)).toBeNull(),
+  it.each(['', '0', '0:00', '1:60', '1:5', '1:60:00', 'a:bc', '1:30:', '1.5', '1.60'])(
+    'rejects %j',
+    (input) => expect(parseDuration(input)).toBeNull(),
   );
 });
 

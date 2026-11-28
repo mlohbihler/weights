@@ -100,14 +100,14 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
 
 1. **History** (`#/`): workouts newest first (by date, then start time), grouped by month, loading more pages as you scroll (infinite scroll with a sentinel element and `IntersectionObserver`). Each card shows the date, the time range and duration ("10:05–11:12 · 1h 07m", or an "In progress" badge if not ended) and a one-line summary ("Chest press 4×, Step machine 5:00"). A floating **+ New workout** button defaults to now.
 2. **Workout editor** (`#/workout/<id>`): date and start-time pickers, then one card per exercise:
-   - Name combo box, a weights/cardio toggle, and a unit select (kg/lb, or level).
+   - Name combo box, a weights/cardio toggle (only while nothing has been entered, so switching never discards data; a known name sets the type unless the user chose it), and a unit select (kg/lb, or level).
    - Weights: numbered set rows. Each row lists its segments as `[reps] at [weight]` chips, with **+ drop** to add a segment.
      - A new exercise has no sets. The **Start set** button (big, at the foot of the exercise card) adds a row and records its start time, so you press it as you begin lifting.
      - **Weight default** (`defaultSetWeight`): the new row's weight is pre-filled. For the first set of an exercise it's the heaviest weight from the last earlier workout that had this exercise (`findLastUse`, looked up once when the exercise is named; skipped if that workout used the other unit). For later sets it's the lowest weight in the previous set, i.e. the last drop. Reps start empty, with the previous set's reps as a placeholder.
      - Typing reps (or changing the weight) records the set's end time.
      - **Details:** the times are hidden by default. A small ⓘ toggle on each set row shows its details: start and end times (`HH:mm:ss`), set duration (start → end), and rest (previous set's end → this start), for example "Started 18:42:10 · Entered 18:42:51 · Set 0:41 · Rest 1:45". Read-only in v1.
      - Rest is measured within an exercise; the first set of an exercise shows no rest.
-   - Cardio: interval rows `[m:ss] at [level]`, with **+ interval**.
+   - Cardio: interval rows `[m:ss] at [level]`, with **+ interval** and a running total. Duration accepts `90`, `1:30` or `1.30` and is shown as `m:ss` after leaving the field. Placeholders show the previous interval's values.
    - **+ Add exercise** at the bottom.
    - **End workout** button (shown once the workout has been saved and isn't ended). Pressing it sets `endTime` to the current time and `endedAt` to now, and the button is replaced by "Ended 11:12 · **Resume**".
      - **Resume** clears `endTime`/`endedAt` and brings back the End button. It's available for 10 minutes after End was pressed.
@@ -163,6 +163,9 @@ weights/
       editor.ts        # draft signal + debounced, serialised autosave; flush on hide/leave
       settings.ts      # DEFAULT_UNIT (becomes a setting in M8)
     ui/                # Preact components
+      ExerciseItem.tsx # picks the card by type; name-based type default
+      CardioCard.tsx
+      TypeToggle.tsx
       History.tsx
       WorkoutPage.tsx  # workout header + ⋯ menu (Delete…); body becomes the editor in M4
       Editor.tsx
@@ -188,7 +191,7 @@ weights/
 2. **Data layer:** types, IndexedDB schema, workout CRUD, names cache, validation and parsers, with unit tests (`fake-indexeddb`).
 3. **History screen:** paged list with infinite scroll, empty state, new workout, delete with confirmation. ✅ Done; `#/workout/new` and the workout body are placeholders until milestone 4.
 4. **Editor (weights):** exercise cards, sets and segments, autosave pipeline, saved indicator, End/Resume with the 10-minute window (unit-test the window logic with an injected clock). ✅ Done. Interim until later milestones: exercise names use a native `<datalist>` (custom combo box in M6), cardio exercises show read-only (M5), and the default unit for never-used exercises is fixed at kg (setting in M8).
-5. **Editor (cardio):** intervals, duration parsing, type toggle.
+5. **Editor (cardio):** intervals, duration parsing, type toggle. ✅ Done. Weights/Cardio toggle shows only while nothing is entered; a known name sets the type unless the user picked it. Durations accept `90`, `1:30` or `1.30` (phone keypads lack `:`) and display as `m:ss`.
 6. **Combo box:** filtering, recency sort, pre-filling defaults.
 7. **PWA:** manifest, icons, service worker, update banner. _Done when:_ an installed app works in airplane mode and picks up a new deploy.
 8. **Polish:** styling, dark mode, accessibility pass, settings screen.

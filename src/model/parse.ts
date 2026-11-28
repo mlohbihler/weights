@@ -17,10 +17,11 @@ export function parseAmount(s: string): number | null {
 
 /**
  * Duration in seconds. Accepts plain seconds ("90"), "m:ss" ("1:30", "12:05")
- * and "h:mm:ss" ("1:02:03"). Returns null for anything else, including 0.
+ * and "h:mm:ss" ("1:02:03"). "." also works as the separator ("1.30" = 1:30), since
+ * phone number pads have "." but not ":". Returns null for anything else, including 0.
  */
 export function parseDuration(s: string): number | null {
-  const t = s.trim();
+  const t = s.trim().replace(/\./g, ':');
   let seconds: number;
   if (/^\d+$/.test(t)) {
     seconds = Number(t);

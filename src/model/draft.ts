@@ -35,11 +35,15 @@ export interface WeightExerciseDraft {
   unit: Unit;
   /** True once the user picks the unit themselves; stops applyLastUse from changing it. */
   unitChosen?: boolean;
+  /** True once the user picks the type themselves; stops name-based type defaults. */
+  typeChosen?: boolean;
   sets: SetDraft[];
 }
 
 export interface CardioExerciseDraft {
   id: string;
+  /** See WeightExerciseDraft.typeChosen. */
+  typeChosen?: boolean;
   name: string;
   type: 'cardio';
   metric: CardioMetric;

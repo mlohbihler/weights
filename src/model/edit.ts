@@ -4,13 +4,22 @@
  * item back into a later draft (for Undo), at its old position if that still exists.
  */
 import type {
+  CardioExerciseDraft,
   ExerciseDraft,
+  IntervalDraft,
   SegmentDraft,
   SetDraft,
   WeightExerciseDraft,
   WorkoutDraft,
 } from './draft';
-import { newSegment, recordSetEntry } from './draft';
+import type { ExerciseType, Unit } from './types';
+import {
+  newCardioExercise,
+  newInterval,
+  newSegment,
+  newWeightExercise,
+  recordSetEntry,
+} from './draft';
 
 export type Restore = (current: WorkoutDraft) => WorkoutDraft;
 export interface Removal {
@@ -151,4 +160,82 @@ export function removeSegment(
           : { ...s, segments: insertAt(s.segments, Math.min(index, s.segments.length), removed) },
       ),
   };
+}
+
+/** Like mapExercise, for cardio exercises only. */
+export function mapCardioExercise(
+  d: WorkoutDraft,
+  exerciseId: string,
+  fn: (e: CardioExerciseDraft) => CardioExerciseDraft,
+): WorkoutDraft {
+  return mapExercise(d, exerciseId, (e) => (e.type === 'cardio' ? fn(e) : e));
+}
+
+export function addInterval(d: WorkoutDraft, exerciseId: string): WorkoutDraft {
+  return mapCardioExercise(d, exerciseId, (e) => ({
+    ...e,
+    intervals: [...e.intervals, newInterval()],
+  }));
+}
+
+export function editInterval(
+  d: WorkoutDraft,
+  exerciseId: string,
+  intervalId: string,
+  field: 'duration' | 'value',
+  value: string,
+): WorkoutDraft {
+  return mapCardioExercise(d, exerciseId, (e) => ({
+    ...e,
+    intervals: e.intervals.map((i): IntervalDraft =>
+      i.id === intervalId ? { ...i, [field]: value } : i,
+    ),
+  }));
+}
+
+export function removeInterval(d: WorkoutDraft, exerciseId: string, intervalId: string): Removal {
+  const exercise = d.exercises.find((e) => e.id === exerciseId);
+  if (exercise?.type !== 'cardio') return { draft: d, restore: (c) => c };
+  const index = exercise.intervals.findIndex((i) => i.id === intervalId);
+  const removed = exercise.intervals[index];
+  if (!removed) return { draft: d, restore: (c) => c };
+  return {
+    draft: mapCardioExercise(d, exerciseId, (e) => ({
+      ...e,
+      intervals: e.intervals.filter((i) => i.id !== intervalId),
+    })),
+    restore: (c) =>
+      mapCardioExercise(c, exerciseId, (e) =>
+        e.intervals.some((i) => i.id === intervalId)
+          ? e
+          : {
+              ...e,
+              intervals: insertAt(e.intervals, Math.min(index, e.intervals.length), removed),
+            },
+      ),
+  };
+}
+
+/** Nothing has been entered into the exercise's sets or intervals yet. */
+export function isFresh(e: ExerciseDraft): boolean {
+  return e.type === 'weights'
+    ? e.sets.length === 0
+    : e.intervals.every((i) => !i.duration.trim() && !i.value.trim());
+}
+
+/**
+ * Switches an exercise between weights and cardio, keeping its id and name. Only for
+ * fresh exercises (see isFresh); otherwise returns it unchanged, so entered data is never
+ * thrown away. `chosen` marks a switch the user made (rather than a default).
+ */
+export function changeType(
+  e: ExerciseDraft,
+  type: ExerciseType,
+  unit: Unit,
+  chosen: boolean,
+): ExerciseDraft {
+  if (e.type === type || !isFresh(e))
+    return chosen && e.type === type ? { ...e, typeChosen: true } : e;
+  const next = type === 'weights' ? newWeightExercise(unit, e.name) : newCardioExercise(e.name);
+  return { ...next, id: e.id, ...(chosen || e.typeChosen ? { typeChosen: true } : {}) };
 }

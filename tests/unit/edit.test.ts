@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkoutDraft } from '../../src/model/draft';
-import { newWeightExercise, startSet } from '../../src/model/draft';
+import { newCardioExercise, newWeightExercise, startSet } from '../../src/model/draft';
 import {
   addExercise,
+  addInterval,
+  changeType,
+  editInterval,
+  isFresh,
+  removeInterval,
   addSegment,
   addSet,
   editSegment,
@@ -76,5 +81,47 @@ describe('edit helpers', () => {
     const { draft, restore } = removeSet(withSets(), 'e', 's1');
     const gone = removeExercise(draft, 'e').draft;
     expect(restore(gone).exercises).toEqual([]);
+  });
+});
+
+describe('cardio edits', () => {
+  const cardio = () => addExercise(base(), { ...newCardioExercise('Step machine'), id: 'c' });
+  const intervals = (d: WorkoutDraft) => {
+    const e = d.exercises[0];
+    return e?.type === 'cardio' ? e.intervals : [];
+  };
+
+  it('adds, edits and removes intervals with undo', () => {
+    let d = addInterval(cardio(), 'c');
+    const [a, b] = intervals(d);
+    d = editInterval(d, 'c', a?.id ?? '', 'duration', '1:30');
+    d = editInterval(d, 'c', a?.id ?? '', 'value', '10');
+    expect(intervals(d)[0]).toMatchObject({ duration: '1:30', value: '10' });
+    const { draft, restore } = removeInterval(d, 'c', a?.id ?? '');
+    expect(intervals(draft).map((i) => i.id)).toEqual([b?.id]);
+    expect(intervals(restore(draft)).map((i) => i.id)).toEqual([a?.id, b?.id]);
+  });
+});
+
+describe('changeType', () => {
+  it('switches a fresh exercise, keeping id and name', () => {
+    const w = { ...newWeightExercise('kg', 'Rower'), id: 'x' };
+    const c = changeType(w, 'cardio', 'kg', true);
+    expect(c).toMatchObject({ id: 'x', name: 'Rower', type: 'cardio', typeChosen: true });
+    expect(changeType(c, 'weights', 'lb', false)).toMatchObject({
+      type: 'weights',
+      unit: 'lb',
+      typeChosen: true,
+    });
+  });
+
+  it('never switches once something is entered', () => {
+    const w = { ...newWeightExercise('kg', 'Squat'), sets: [startSet(0, '100')] };
+    expect(isFresh(w)).toBe(false);
+    expect(changeType(w, 'cardio', 'kg', true)).toBe(w);
+    const c = newCardioExercise('Bike');
+    const typed = { ...c, intervals: [{ id: 'i', duration: '5', value: '' }] };
+    expect(isFresh(c)).toBe(true);
+    expect(changeType(typed, 'weights', 'kg', true)).toBe(typed);
   });
 });

@@ -1,0 +1,144 @@
+import type { CardioExerciseDraft } from '../model/draft';
+import {
+  addInterval,
+  editInterval,
+  mapCardioExercise,
+  removeExercise,
+  removeInterval,
+} from '../model/edit';
+import { formatDuration, parseAmount, parseDuration } from '../model/parse';
+import type { Editor } from '../state/editor';
+import { showToast } from './toastStore';
+import { TypeToggle } from './TypeToggle';
+
+interface Props {
+  editor: Editor;
+  exercise: CardioExerciseDraft;
+}
+
+export function CardioCard({ editor, exercise: ex }: Props) {
+  const total = ex.intervals.reduce((sum, i) => sum + (parseDuration(i.duration) ?? 0), 0);
+
+  function remove() {
+    const { draft, restore } = removeExercise(editor.draft.value, ex.id);
+    editor.update(() => draft);
+    showToast(`Removed ${ex.name.trim() || 'exercise'}`, {
+      label: 'Undo',
+      run: () => editor.update(restore),
+    });
+  }
+
+  function removeRow(intervalId: string, index: number) {
+    const { draft, restore } = removeInterval(editor.draft.value, ex.id, intervalId);
+    editor.update(() => draft);
+    showToast(`Removed interval ${index + 1}`, {
+      label: 'Undo',
+      run: () => editor.update(restore),
+    });
+  }
+
+  return (
+    <section class="exercise-card" aria-label={ex.name || 'New exercise'}>
+      <div class="exercise-head">
+        <input
+          class="exercise-name"
+          type="text"
+          value={ex.name}
+          placeholder="Exercise name"
+          aria-label="Exercise name"
+          list="exercise-names"
+          autocomplete="off"
+          enterKeyHint="done"
+          onInput={(e) => {
+            const name = e.currentTarget.value;
+            editor.update((d) => mapCardioExercise(d, ex.id, (x) => ({ ...x, name })));
+          }}
+        />
+        <span class="metric-label">level</span>
+        <button
+          type="button"
+          class="icon-button small"
+          aria-label="Remove exercise"
+          onClick={remove}
+        >
+          ✕
+        </button>
+      </div>
+      <TypeToggle editor={editor} exercise={ex} />
+
+      {ex.intervals.length > 0 && (
+        <ol class="sets">
+          {ex.intervals.map((iv, i) => {
+            const prev = ex.intervals[i - 1];
+            const complete = parseDuration(iv.duration) !== null && parseAmount(iv.value) !== null;
+            return (
+              <li key={iv.id} class={`set ${complete ? '' : 'incomplete'}`}>
+                <span class="set-number" aria-hidden="true">
+                  {i + 1}
+                </span>
+                <div class="set-body">
+                  <div class="segment">
+                    <input
+                      class="duration"
+                      type="text"
+                      inputMode="decimal"
+                      value={iv.duration}
+                      placeholder={prev?.duration || 'm:ss'}
+                      aria-label={`Interval ${i + 1} duration`}
+                      onInput={(e) => {
+                        const value = e.currentTarget.value;
+                        editor.update((d) => editInterval(d, ex.id, iv.id, 'duration', value));
+                      }}
+                      onBlur={(e) => {
+                        // Show what was understood: "90" or "1.30" becomes "1:30".
+                        const seconds = parseDuration(e.currentTarget.value);
+                        if (seconds !== null) {
+                          const formatted = formatDuration(seconds);
+                          editor.update((d) =>
+                            editInterval(d, ex.id, iv.id, 'duration', formatted),
+                          );
+                        }
+                      }}
+                    />
+                    <span class="at">at</span>
+                    <input
+                      class="weight"
+                      type="text"
+                      inputMode="decimal"
+                      value={iv.value}
+                      placeholder={prev?.value || 'level'}
+                      aria-label={`Interval ${i + 1} level`}
+                      onInput={(e) => {
+                        const value = e.currentTarget.value;
+                        editor.update((d) => editInterval(d, ex.id, iv.id, 'value', value));
+                      }}
+                    />
+                  </div>
+                </div>
+                <div class="set-actions">
+                  <button
+                    type="button"
+                    class="icon-button tiny"
+                    aria-label={`Remove interval ${i + 1}`}
+                    onClick={() => removeRow(iv.id, i)}
+                  >
+                    ✕
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {total > 0 && <p class="hint total">Total {formatDuration(total)}</p>}
+
+      <button
+        type="button"
+        class="button start-set"
+        onClick={() => editor.update((d) => addInterval(d, ex.id))}
+      >
+        + Interval
+      </button>
+    </section>
+  );
+}
