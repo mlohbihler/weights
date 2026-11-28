@@ -87,7 +87,7 @@ interface Workout {
 The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounced ~300 ms (plus a flush on `blur`/`visibilitychange`), derives the **persistable** form, and writes it only if that differs from what was last saved:
 
 - A segment is complete when `reps` is an integer > 0 and `weight` is a number ≥ 0.
-- **Set timing:** **Start set** creates the set row and records `startedAt`. The first reps or weight entry in that set (or tapping **Repeat**) records `endedAt` (`recordSetEntry`); later edits don't move it. A started set with nothing entered isn't saved.
+- **Set timing:** **Start set** creates the set row and records `startedAt`. The first reps or weight entry the user types in that set records `endedAt` (`recordSetEntry`); later edits don't move it. A pre-filled weight doesn't count as an entry. A started set with nothing entered isn't saved.
 - An interval is complete when the duration parses (`m:ss`, `mm:ss`, or plain seconds) to > 0 and `value` is a number.
 - An exercise is persisted when it has a name; its incomplete sets, segments and intervals are left out.
 - A workout is persisted once it has a valid date and start time and at least one persisted exercise.
@@ -103,7 +103,8 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
    - Name combo box, a weights/cardio toggle, and a unit select (kg/lb, or level).
    - Weights: numbered set rows. Each row lists its segments as `[reps] at [weight]` chips, with **+ drop** to add a segment.
      - A new exercise has no sets. The **Start set** button (big, at the foot of the exercise card) adds a row and records its start time, so you press it as you begin lifting.
-     - The new row's fields are empty, with the previous set's values shown as placeholders. Typing records the set's end time; **Repeat** fills in the previous set's values in one tap and also records the end.
+     - **Weight default** (`defaultSetWeight`): the new row's weight is pre-filled. For the first set of an exercise it's the heaviest weight from the last earlier workout that had this exercise (`findLastWeights`, looked up once when the exercise is named; skipped if that workout used the other unit). For later sets it's the lowest weight in the previous set, i.e. the last drop. Reps start empty, with the previous set's reps as a placeholder.
+     - Typing reps (or changing the weight) records the set's end time.
      - **Details:** the times are hidden by default. A small ⓘ toggle on each set row shows its details: start and end times (`HH:mm:ss`), set duration (start → end), and rest (previous set's end → this start), for example "Started 18:42:10 · Entered 18:42:51 · Set 0:41 · Rest 1:45". Read-only in v1.
      - Rest is measured within an exercise; the first set of an exercise shows no rest.
    - Cardio: interval rows `[m:ss] at [level]`, with **+ interval**.
@@ -155,6 +156,7 @@ weights/
       time.ts          # local date/time, elapsed time
       endWindow.ts     # End / Resume and the 10-minute window
       setTiming.ts     # set duration and rest from the set timestamps
+      defaults.ts      # pre-filled weight for a new set
     state/
       draft.ts         # draft signal + autosave effect
     ui/                # Preact components
@@ -197,6 +199,7 @@ Milestones 1–4 give a usable weights log. Cardio, the combo box and the PWA la
 6. **UI framework:** Preact with signals. No component library; the combo box is written in-house.
 7. **Set timing:** **Start set** records each set's start; the first reps/weight entry records its end. Shown only under a set's details, and used for set duration and rest times. Cardio intervals have no timestamps.
 8. **Deleting workouts:** needs confirmation and is permanent; workouts are expected to pile up over years, so the history is paged.
+9. **Weight defaults:** first set = heaviest weight from the last workout with the exercise; later sets = lowest weight of the previous set.
 
 ## 10. Later
 

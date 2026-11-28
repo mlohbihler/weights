@@ -1,4 +1,6 @@
+import type { LastWeights } from '../model/defaults';
 import type { Workout, WorkoutData } from '../model/types';
+import { nameKey } from '../model/validate';
 import { applyNameChanges } from './names';
 import type { Db, WorkoutOrderKey } from './schema';
 
@@ -77,4 +79,43 @@ export async function deleteWorkout(db: Db, id: string): Promise<boolean> {
   }
   await tx.done;
   return previous !== undefined;
+}
+
+/**
+ * The heaviest weight for an exercise in the most recent workout before `before` that
+ * has at least one set of it (exercises are matched by name, case-insensitively; cardio
+ * exercises with the same name are ignored). Walks back through the history newest
+ * first and stops at the first match, so it usually reads only a handful of workouts.
+ * The editor calls it when an exercise is named, not per set.
+ */
+export async function findLastWeights(
+  db: Db,
+  name: string,
+  before: WorkoutOrderKey,
+): Promise<LastWeights | undefined> {
+  const key = nameKey(name);
+  const tx = db.transaction('workouts');
+  let cursor = await tx.store
+    .index('order')
+    .openCursor(IDBKeyRange.upperBound(before, true), 'prev');
+  let found: LastWeights | undefined;
+  while (cursor && !found) {
+    let max = -Infinity;
+    let unit: LastWeights['unit'] | undefined;
+    for (const e of cursor.value.exercises) {
+      if (e.type !== 'weights' || nameKey(e.name) !== key) continue;
+      for (const set of e.sets) {
+        for (const seg of set.segments) {
+          if (seg.weight > max) {
+            max = seg.weight;
+            unit = e.unit;
+          }
+        }
+      }
+    }
+    if (unit) found = { maxWeight: max, unit };
+    else cursor = await cursor.continue();
+  }
+  await tx.done;
+  return found;
 }

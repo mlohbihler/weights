@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { recordSetEntry, repeatPrevious, startSet } from '../../src/model/draft';
+import type { SetDraft, WeightExerciseDraft } from '../../src/model/draft';
+import { recordSetEntry, startSet } from '../../src/model/draft';
+import { defaultSetWeight } from '../../src/model/defaults';
 import { formatMs, setTimings } from '../../src/model/setTiming';
 
 describe('set flow', () => {
@@ -16,22 +18,46 @@ describe('set flow', () => {
     expect(recordSetEntry(entered, 99_000)).toBe(entered);
   });
 
-  it('Repeat fills from the previous set with fresh ids and counts as the entry', () => {
-    const prev = {
-      ...startSet(0),
-      endedAt: 30_000,
-      segments: [
-        { id: 'a', reps: '8', weight: '120' },
-        { id: 'b', reps: '4', weight: '110' },
-      ],
-    };
-    const next = repeatPrevious(startSet(120_000), prev, 150_000);
-    expect(next.segments).toMatchObject([
-      { reps: '8', weight: '120' },
-      { reps: '4', weight: '110' },
-    ]);
-    expect(next.segments.map((s) => s.id)).not.toContain('a');
-    expect(next).toMatchObject({ startedAt: 120_000, endedAt: 150_000 });
+  it('Start set can pre-fill the weight without recording an end', () => {
+    const set = startSet(1000, '120');
+    expect(set.segments).toMatchObject([{ reps: '', weight: '120' }]);
+    expect(set).not.toHaveProperty('endedAt');
+  });
+});
+
+describe('defaultSetWeight', () => {
+  const set = (...weights: string[]): SetDraft => ({
+    id: 's',
+    startedAt: 0,
+    endedAt: 1,
+    segments: weights.map((weight, i) => ({ id: `g${i}`, reps: '8', weight })),
+  });
+  const exercise = (sets: SetDraft[], unit: 'kg' | 'lb' = 'kg'): WeightExerciseDraft => ({
+    id: 'e',
+    name: 'Chest press',
+    type: 'weights',
+    unit,
+    sets,
+  });
+  const last = { maxWeight: 120, unit: 'kg' as const };
+
+  it('first set: the heaviest weight from the last workout with the exercise', () => {
+    expect(defaultSetWeight(exercise([]), last)).toBe('120');
+  });
+
+  it('first set: nothing when there is no history or the unit differs', () => {
+    expect(defaultSetWeight(exercise([]))).toBe('');
+    expect(defaultSetWeight(exercise([], 'lb'), last)).toBe('');
+  });
+
+  it('later sets: the lowest weight of the previous set', () => {
+    expect(defaultSetWeight(exercise([set('120'), set('120', '110', '100')]), last)).toBe('100');
+    expect(defaultSetWeight(exercise([set('52.5')]))).toBe('52.5');
+  });
+
+  it('skips back over sets with no valid weight, then falls back to history', () => {
+    expect(defaultSetWeight(exercise([set('110'), set('')]), last)).toBe('110');
+    expect(defaultSetWeight(exercise([set(''), set('x')]), last)).toBe('120');
   });
 });
 

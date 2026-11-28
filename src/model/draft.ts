@@ -73,11 +73,12 @@ export function newSegment(reps = '', weight = ''): SegmentDraft {
 }
 
 /**
- * Start set: creates the set row and records its start time. Its fields start empty;
- * the editor shows the previous set's values as placeholders (see repeatPrevious).
+ * Start set: creates the set row and records its start time. The weight is pre-filled
+ * with `weight` (see defaultSetWeight); reps start empty. A pre-filled weight is not an
+ * entry, so it doesn't record the end time: typing reps (or changing the weight) does.
  */
-export function startSet(now: number): SetDraft {
-  return { id: newId(), startedAt: now, segments: [newSegment()] };
+export function startSet(now: number, weight = ''): SetDraft {
+  return { id: newId(), startedAt: now, segments: [newSegment('', weight)] };
 }
 
 /**
@@ -87,14 +88,6 @@ export function startSet(now: number): SetDraft {
  */
 export function recordSetEntry(set: SetDraft, now: number): SetDraft {
   return set.endedAt === undefined ? { ...set, endedAt: now } : set;
-}
-
-/** "Repeat": fills the set with the previous set's values. Counts as an entry. */
-export function repeatPrevious(set: SetDraft, previous: SetDraft, now: number): SetDraft {
-  return recordSetEntry(
-    { ...set, segments: previous.segments.map((s) => newSegment(s.reps, s.weight)) },
-    now,
-  );
 }
 
 export function newInterval(duration = '', value = ''): IntervalDraft {

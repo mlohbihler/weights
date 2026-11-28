@@ -5,6 +5,7 @@ import { openWeightsDb, type Db } from '../../src/db/schema';
 import {
   countWorkouts,
   deleteWorkout,
+  findLastWeights,
   getWorkout,
   listWorkoutsPage,
   saveWorkout,
@@ -115,6 +116,70 @@ describe('paging a large history', () => {
     const page = await listWorkoutsPage(db, { limit: 2 });
     expect(page.workouts).toHaveLength(2);
     expect(page.next).toBeUndefined();
+  });
+});
+
+describe('findLastWeights', () => {
+  const press = (
+    weights: number[][],
+    unit: 'kg' | 'lb' = 'kg',
+    name = 'Chest press',
+  ): Exercise => ({
+    id: crypto.randomUUID(),
+    name,
+    type: 'weights',
+    unit,
+    sets: weights.map((ws) => ({
+      startedAt: 0,
+      endedAt: 1,
+      segments: ws.map((weight) => ({ reps: 8, weight })),
+    })),
+  });
+  const now: [string, string, string] = ['2026-11-27', '18:00', 'current'];
+
+  it('finds the heaviest weight, drop segments included, in the most recent earlier workout', async () => {
+    await saveWorkout(db, workout('old', '2026-11-13', '18:00', [press([[140]])]));
+    await saveWorkout(
+      db,
+      workout('last', '2026-11-20', '18:00', [press([[100], [120, 110], [115]])]),
+    );
+    expect(await findLastWeights(db, 'chest PRESS', now)).toEqual({ maxWeight: 120, unit: 'kg' });
+  });
+
+  it('uses workout order, not save order, and ignores the current and later workouts', async () => {
+    await saveWorkout(db, workout('last', '2026-11-20', '18:00', [press([[100]])]), 2);
+    await saveWorkout(db, workout('older', '2026-11-01', '18:00', [press([[90]])]), 3); // edited later
+    await saveWorkout(db, workout('current', '2026-11-27', '18:00', [press([[200]])]), 4);
+    await saveWorkout(db, workout('future', '2026-12-04', '18:00', [press([[300]])]), 5);
+    expect(await findLastWeights(db, 'Chest press', now)).toEqual({ maxWeight: 100, unit: 'kg' });
+  });
+
+  it('skips workouts where the exercise has no sets, and same-named cardio', async () => {
+    await saveWorkout(db, workout('with', '2026-11-13', '18:00', [press([[95]], 'lb')]));
+    await saveWorkout(db, workout('named-only', '2026-11-20', '07:00', [press([])]));
+    await saveWorkout(
+      db,
+      workout('cardio', '2026-11-20', '18:00', [
+        {
+          id: 'c',
+          name: 'Chest press',
+          type: 'cardio',
+          metric: 'level',
+          intervals: [{ seconds: 60, value: 500 }],
+        },
+        press([[999]], 'kg', 'Squat'),
+      ]),
+    );
+    expect(await findLastWeights(db, 'Chest press', now)).toEqual({ maxWeight: 95, unit: 'lb' });
+  });
+
+  it('takes the max across the exercise appearing twice in one workout', async () => {
+    await saveWorkout(db, workout('w', '2026-11-20', '18:00', [press([[100]]), press([[105]])]));
+    expect(await findLastWeights(db, 'Chest press', now)).toMatchObject({ maxWeight: 105 });
+  });
+
+  it('returns undefined with no history', async () => {
+    expect(await findLastWeights(db, 'Chest press', now)).toBeUndefined();
   });
 });
 
