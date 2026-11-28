@@ -113,6 +113,7 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
 
 - The service worker precaches the built assets (HTML, JS, CSS, icons, manifest). The app makes no runtime network calls.
 - `registerType: 'prompt'`: when a new SW is found, show an "Update available, reload" banner. Workbox checks for updates on navigation; also check when the app comes back into focus.
+- **Cloudflare:** serotonin.ai sits behind Cloudflare, which caches static files at the edge for 4 hours (`cache-control: max-age=14400`) and caches 404s too. Hashed assets are fine, but `sw.js` and `manifest.webmanifest` have fixed names, so a deploy could take up to 4 hours to reach users. In milestone 7, either add a Cloudflare cache rule to bypass the cache for `/weights/sw.js` (and the manifest), or confirm the delay is acceptable. Also never request a new asset URL before GitHub Pages has published it (about 50 s after the push), or Cloudflare will cache the 404.
 - Web app manifest: name, icons (192/512 + maskable), `display: standalone`, theme colour. Add iOS meta tags (`apple-touch-icon`, `apple-mobile-web-app-capable`).
 
 ## 7. Project layout
