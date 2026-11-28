@@ -1,0 +1,180 @@
+# Build Plan: Weights PWA
+
+A plan for the app described in [README.md](README.md).
+
+## 1. Stack & tooling
+
+| Concern           | Choice                                                                                                                 | Why                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Language/UI       | TypeScript + Preact (TSX components), plain CSS                                                                        | ~4 KB; keeps the nested, dynamic editor in sync without hand-written DOM updates  |
+| State             | `@preact/signals`                                                                                                      | Fine-grained updates; the draft and the autosave watcher are both signals         |
+| Build             | Vite                                                                                                                   | Fast dev server, TS out of the box, easy `base` path for `/weights/`              |
+| Offline / updates | `vite-plugin-pwa` (Workbox, `injectManifest` or `generateSW`)                                                          | Precaches the app shell, generates the manifest, gives an "update available" hook |
+| Storage           | IndexedDB through the small `idb` wrapper (~1 KB)                                                                      | Promise API without hand-rolling request plumbing                                 |
+| Tests             | Vitest + `fake-indexeddb` (unit), `@testing-library/preact` + jsdom (components), Playwright (a few e2e incl. offline) |                                                                                   |
+| Lint/format       | ESLint + Prettier, `tsc --noEmit` in CI                                                                                |                                                                                   |
+
+## 2. Hosting on GitHub Pages
+
+- **Decided:** served at `https://serotonin.ai/weights/` from the existing `mlohbihler.github.io` repo (custom domain `serotonin.ai`), in a `weights/` folder beside the portfolio at the root and bothub at `bots/`.
+- Deploy the same way as bothub and portfolio: `./deploy.sh` (or `npm run deploy`) runs lint, tests and the build, replaces `../mlohbihler.github.io/weights/` with `dist/`, then commits ("script deployment") and pushes that repo. The portfolio script only clears the root `assets/` and `index.html`, so it leaves `weights/` alone.
+- Vite `base: '/weights/'`; manifest `start_url` and `scope` = `/weights/`. The service worker is registered at `/weights/sw.js`, so its scope stays inside `/weights/` and can't interfere with the portfolio or bots.
+- The source lives in its own `weights` repo (like `bothub`). Its GitHub Actions workflow only runs checks; it doesn't deploy.
+- Hash routing (`#/`, `#/workout/<id>`) avoids 404s on deep links, since Pages has no SPA fallback.
+
+## 3. Data model
+
+```ts
+type Unit = 'kg' | 'lb';
+type CardioMetric = 'level'; // only metric for v1; kept as a type so more can be added later
+
+interface Segment {
+  reps: number;
+  weight: number;
+} // "8 at 120"
+interface Interval {
+  seconds: number;
+  value: number;
+} // "1:30 at 10"
+
+interface WeightExercise {
+  id: string;
+  name: string;
+  type: 'weights';
+  unit: Unit;
+  sets: Segment[][]; // each set = 1+ segments (drop sets)
+}
+interface CardioExercise {
+  id: string;
+  name: string;
+  type: 'cardio';
+  metric: CardioMetric;
+  intervals: Interval[];
+}
+type Exercise = WeightExercise | CardioExercise;
+
+interface Workout {
+  id: string; // crypto.randomUUID()
+  date: string; // 'YYYY-MM-DD' (local date)
+  startTime: string; // 'HH:mm' (local, 24h); several workouts may share a date
+  endTime?: string; // 'HH:mm'; absent while the workout is in progress
+  endedAt?: number; // epoch ms when End was pressed; drives the 10-minute Resume window
+  exercises: Exercise[]; // ordered
+  updatedAt: number;
+}
+```
+
+### IndexedDB (`weights-db`, v1)
+
+| Store           | Key                               | Indexes                           | Contents                                                                                                                          |
+| --------------- | --------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `workouts`      | `id`                              | `dateTime` on `[date, startTime]` | Whole workout docs, with exercises embedded (one write per autosave, simple and atomic)                                           |
+| `exerciseNames` | `key` (lower-cased, trimmed name) | `lastUsed`                        | `{ key, name, type, unit/metric, lastUsed, useCount }` for the combo box and for defaulting type/unit when a known name is picked |
+
+- `exerciseNames` is a derived cache, updated in the same transaction as each workout save and rebuildable from `workouts`. Names are dropped when their last use is deleted.
+- Use `onupgradeneeded` with versioned migrations from the start.
+- Call `navigator.storage.persist()` on first save so the browser is less likely to evict the data.
+
+## 4. Autosave rules ("save as entered, but not if incomplete")
+
+The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounced ~300 ms (plus a flush on `blur`/`visibilitychange`), derives the **persistable** form, and writes it only if that differs from what was last saved:
+
+- A segment is complete when `reps` is an integer > 0 and `weight` is a number ≥ 0.
+- An interval is complete when the duration parses (`m:ss`, `mm:ss`, or plain seconds) to > 0 and `value` is a number.
+- An exercise is persisted when it has a name; its incomplete sets, segments and intervals are left out.
+- A workout is persisted once it has a valid date and start time and at least one persisted exercise.
+- Incomplete rows stay in the UI, flagged subtly (for example a dimmed border), until they're finished or removed.
+- A small "Saved ✓" indicator gives feedback without needing a save button.
+
+## 5. UI
+
+**Screens**
+
+1. **History** (`#/`): workouts newest first (by date, then start time), grouped by month. Each card shows the date, the time range and duration ("10:05–11:12 · 1h 07m", or an "In progress" badge if not ended) and a one-line summary ("Chest press 4×, Step machine 5:00"). A floating **+ New workout** button defaults to now.
+2. **Workout editor** (`#/workout/<id>`): date and start-time pickers, then one card per exercise:
+   - Name combo box, a weights/cardio toggle, and a unit select (kg/lb, or level).
+   - Weights: numbered set rows. Each row lists its segments as `[reps] at [weight]` chips, with **+ drop** to add a segment and **+ set** to add a row. A new set is pre-filled from the previous set to cut down on typing.
+   - Cardio: interval rows `[m:ss] at [level]`, with **+ interval**.
+   - **+ Add exercise** at the bottom.
+   - **End workout** button (shown once the workout has been saved and isn't ended). Pressing it sets `endTime` to the current time and `endedAt` to now, and the button is replaced by "Ended 11:12 · **Resume**".
+     - **Resume** clears `endTime`/`endedAt` and brings back the End button. It's available for 10 minutes after End was pressed.
+     - The window is worked out from the stored `endedAt`, so it survives a reload or the app being closed. A timer hides Resume when the window runs out.
+     - After the window, the end time shows as a normal time field. It can be corrected by hand but not un-ended.
+     - Ending doesn't lock the workout: exercises can still be edited afterwards.
+3. **Settings** (`#/settings`, small): default unit for new weight exercises. (JSON export/import is deferred to a later version.)
+
+**Combo box:** a small custom accessible combobox (ARIA 1.2 pattern) that filters previous names by substring, sorts them by recency, and accepts any new text. Picking a known name pre-fills its last type and unit. (A native `<datalist>` is the fallback if this turns out not to be worth the effort; it's less consistent on iOS.)
+
+**Deletion:** a swipe or trash icon on workouts, exercises, sets, segments and intervals. Each delete is immediate, with an **Undo** toast (about 5 s) instead of a confirm dialog.
+
+**Look:** mobile-first single column, CSS custom properties for theming, automatic dark mode (`prefers-color-scheme`), the system font stack, 44 px touch targets, numeric keyboards (`inputmode="numeric"` / `"decimal"`), and no external fonts or CDNs so everything works offline.
+
+## 6. Offline & updates
+
+- The service worker precaches the built assets (HTML, JS, CSS, icons, manifest). The app makes no runtime network calls.
+- `registerType: 'prompt'`: when a new SW is found, show an "Update available, reload" banner. Workbox checks for updates on navigation; also check when the app comes back into focus.
+- Web app manifest: name, icons (192/512 + maskable), `display: standalone`, theme colour. Add iOS meta tags (`apple-touch-icon`, `apple-mobile-web-app-capable`).
+
+## 7. Project layout
+
+```
+weights/
+  index.html
+  vite.config.ts
+  public/icons/…
+  src/
+    main.tsx           # render <App/>, SW registration
+    app.tsx            # top-level layout + route switch
+    router.ts          # hash router (a signal holding the current route)
+    db/
+      schema.ts        # openDB + migrations
+      workouts.ts      # CRUD, list by date
+      names.ts         # exerciseNames cache
+    model/
+      types.ts
+      validate.ts      # draft → persistable
+      parse.ts         # m:ss parsing/formatting, number parsing
+    state/
+      draft.ts         # draft signal + autosave effect
+    ui/                # Preact components
+      History.tsx
+      Editor.tsx
+      ExerciseCard.tsx
+      Combobox.tsx
+      Toast.tsx        # undo + update banner
+      Settings.tsx
+    styles/
+      base.css  components.css
+  tests/
+    unit/…  e2e/…
+  deploy.sh            # build + copy into ../mlohbihler.github.io/weights + push
+  .github/workflows/ci.yml
+```
+
+## 8. Milestones
+
+1. **Scaffold:** Vite + TS + Preact + ESLint/Prettier + Vitest, `base` path, a placeholder page deployed with `deploy.sh`. _Done when:_ `https://serotonin.ai/weights/` loads on a phone.
+2. **Data layer:** types, IndexedDB schema, workout CRUD, names cache, validation and parsers, with unit tests (`fake-indexeddb`).
+3. **History screen:** list, empty state, new workout, delete with undo.
+4. **Editor (weights):** exercise cards, sets and segments, autosave pipeline, saved indicator, End/Resume with the 10-minute window (unit-test the window logic with an injected clock).
+5. **Editor (cardio):** intervals, duration parsing, type toggle.
+6. **Combo box:** filtering, recency sort, pre-filling defaults.
+7. **PWA:** manifest, icons, service worker, update banner. _Done when:_ an installed app works in airplane mode and picks up a new deploy.
+8. **Polish:** styling, dark mode, accessibility pass, settings screen.
+9. **E2E:** Playwright tests for create → reload → data still there, delete/undo, and offline load.
+
+Milestones 1–4 give a usable weights log. Cardio, the combo box and the PWA layer build on top.
+
+## 9. Decisions
+
+1. **Hosting:** `serotonin.ai/weights/`, copied into the `mlohbihler.github.io` repo by `deploy.sh`, like bothub and portfolio. Source in a separate `weights` repo.
+2. **Cardio metrics:** "level" only for now.
+3. **Export/import:** not in v1.
+4. **Multiple workouts per date:** allowed. Each workout records a start time (used for ordering) and an optional end time.
+5. **Ending a workout:** an End button records the end time. It can be undone with Resume for 10 minutes.
+6. **UI framework:** Preact with signals. No component library; the combo box is written in-house.
+
+## 10. Later
+
+- JSON export/import for backup.
+- More cardio metrics (speed, incline, distance).
