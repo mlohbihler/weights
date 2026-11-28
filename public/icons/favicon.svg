@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- App icon: a dumbbell on the accent colour. The artwork stays inside the central
+       80% so the same file works as a maskable icon. -->
+  <rect width="512" height="512" rx="112" fill="#1f6feb"/>
+  <g fill="#ffffff">
+    <rect x="96" y="176" width="44" height="160" rx="14"/>
+    <rect x="148" y="146" width="44" height="220" rx="14"/>
+    <rect x="320" y="146" width="44" height="220" rx="14"/>
+    <rect x="372" y="176" width="44" height="160" rx="14"/>
+    <rect x="186" y="238" width="140" height="36" rx="10"/>
+  </g>
+</svg>

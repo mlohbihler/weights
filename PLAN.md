@@ -129,7 +129,7 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
 
 - The service worker precaches the built assets (HTML, JS, CSS, icons, manifest). The app makes no runtime network calls.
 - `registerType: 'prompt'`: when a new SW is found, show an "Update available, reload" banner. Workbox checks for updates on navigation; also check when the app comes back into focus.
-- **Cloudflare:** serotonin.ai sits behind Cloudflare, which caches static files at the edge for 4 hours (`cache-control: max-age=14400`) and caches 404s too. Hashed assets are fine, but `sw.js` and `manifest.webmanifest` have fixed names, so a deploy could take up to 4 hours to reach users. In milestone 7, either add a Cloudflare cache rule to bypass the cache for `/weights/sw.js` (and the manifest), or confirm the delay is acceptable. Also never request a new asset URL before GitHub Pages has published it (about 50 s after the push), or Cloudflare will cache the 404.
+- **Cloudflare:** serotonin.ai sits behind Cloudflare, which caches static files by extension at the edge for 4 hours (`.js` is cached; HTML is not), and caches 404s too. A service worker named `sw.js` would therefore reach installed apps up to 4 hours late. Instead the worker is served as `sw.mjs` (Workbox writes `sw.js`; `scripts/rename-sw.mjs` renames it after the build), which Cloudflare doesn't cache by default; the Workbox runtime and app assets have hashed names, so caching them is harmless. Check `cf-cache-status` for `/weights/sw.mjs` after the first deploy; if it shows HIT, add a Cloudflare cache rule bypassing `/weights/sw.mjs`. Also never request a new asset URL before GitHub Pages has published it (about 50 s after the push), or Cloudflare will cache the 404.
 - Web app manifest: name, icons (192/512 + maskable), `display: standalone`, theme colour. Add iOS meta tags (`apple-touch-icon`, `apple-mobile-web-app-capable`).
 
 ## 7. Project layout
@@ -141,6 +141,7 @@ weights/
   public/icons/…
   src/
     main.tsx           # render <App/>, SW registration
+    pwa.ts             # registerSW, update checks (start, foreground, hourly), applyUpdate
     app.tsx            # top-level layout + route switch
     router.ts          # hash router (a signal holding the current route)
     db/
@@ -182,6 +183,9 @@ weights/
   tests/
     unit/…  e2e/…
   deploy.sh            # build + copy into ../mlohbihler.github.io/weights + push
+  scripts/
+    icon.svg, make-icons.sh   # app icon source → public/icons/*.png
+    rename-sw.mjs             # dist/sw.js → dist/sw.mjs after the build
   .github/workflows/ci.yml
 ```
 
@@ -193,7 +197,7 @@ weights/
 4. **Editor (weights):** exercise cards, sets and segments, autosave pipeline, saved indicator, End/Resume with the 10-minute window (unit-test the window logic with an injected clock). ✅ Done. Interim until later milestones: exercise names use a native `<datalist>` (custom combo box in M6), cardio exercises show read-only (M5), and the default unit for never-used exercises is fixed at kg (setting in M8).
 5. **Editor (cardio):** intervals, duration parsing, type toggle. ✅ Done. Weights/Cardio toggle shows only while nothing is entered; a known name sets the type unless the user picked it. Durations accept `90`, `1:30` or `1.30` (phone keypads lack `:`) and display as `m:ss`.
 6. **Combo box:** filtering, recency sort, pre-filling defaults. ✅ Done. Opens on focus with the most recent names; prefix matches first, then names containing the text; match highlighted; each option shows its unit or "cardio". Picking applies the type at once and closes the keyboard.
-7. **PWA:** manifest, icons, service worker, update banner. _Done when:_ an installed app works in airplane mode and picks up a new deploy.
+7. **PWA:** manifest, icons, service worker, update banner. _Done when:_ an installed app works in airplane mode and picks up a new deploy. ✅ Done locally (offline load with the server stopped, and the update banner switching to a new build, both checked). Still to confirm on the live site: that Cloudflare doesn't edge-cache `sw.mjs`.
 8. **Polish:** styling, dark mode, accessibility pass, settings screen.
 9. **E2E:** Playwright tests for create → reload → data still there, deleting a workout (cancel and confirm), row delete/undo, and offline load.
 

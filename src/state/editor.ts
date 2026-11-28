@@ -37,6 +37,13 @@ export interface EditorOptions {
   onFirstSave?: (id: string) => void;
 }
 
+const active = new Set<Editor>();
+
+/** Saves pending edits in every open editor (e.g. before reloading for an update). */
+export async function flushAllEditors(): Promise<void> {
+  await Promise.all([...active].map((e) => e.flush()));
+}
+
 /**
  * Holds the draft being edited and autosaves it: each edit (re)starts a short timer;
  * when it fires, the saveable part of the draft is written if it differs from what was
@@ -97,7 +104,7 @@ export function createEditor(db: Db, initial: WorkoutDraft, opts: EditorOptions)
     window.addEventListener('pagehide', onPageHide);
   }
 
-  return {
+  const editor: Editor = {
     draft,
     status,
     persisted,
@@ -113,10 +120,13 @@ export function createEditor(db: Db, initial: WorkoutDraft, opts: EditorOptions)
         document.removeEventListener('visibilitychange', onHide);
         window.removeEventListener('pagehide', onPageHide);
       }
+      active.delete(editor);
       if (save) await flush();
       disposed = true;
       clearTimeout(timer);
       await chain;
     },
   };
+  active.add(editor);
+  return editor;
 }

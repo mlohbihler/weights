@@ -631,3 +631,30 @@ select:focus {
   color: var(--muted);
   font-size: 0.8rem;
 }
+
+/* Update banner */
+.update-banner {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 -1rem;
+  padding: calc(0.5rem + env(safe-area-inset-top)) 1rem 0.5rem;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+.update-banner span {
+  flex: 1;
+}
+.update-banner .button.small {
+  min-height: 36px;
+  border-color: var(--accent-fg);
+  background: var(--accent-fg);
+  color: var(--accent);
+}
+.update-banner .icon-button {
+  color: inherit;
+}

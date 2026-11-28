@@ -1,6 +1,7 @@
 import { route } from './router';
 import { History } from './ui/History';
 import { Toast } from './ui/Toast';
+import { UpdateBanner } from './ui/UpdateBanner';
 import { WorkoutPage } from './ui/WorkoutPage';
 import { formatVersion } from './version';
 
@@ -8,6 +9,7 @@ export function App() {
   const r = route.value;
   return (
     <div class="app">
+      <UpdateBanner />
       {r.name === 'history' && (
         <header class="app-header">
           <h1>Weights</h1>
