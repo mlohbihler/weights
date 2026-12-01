@@ -289,3 +289,49 @@ export function changeType(
     ...(e.planned ? { planned: true } : {}),
   };
 }
+
+/**
+ * Done: closes an exercise to a compact summary and finishes its latest set. Rows with
+ * nothing entered (a started set without reps, a blank interval) are dropped, since they
+ * would never be saved.
+ */
+export function closeExercise(d: WorkoutDraft, exerciseId: string): WorkoutDraft {
+  return mapExercise(d, exerciseId, (e) => {
+    if (e.type === 'cardio') {
+      return {
+        ...e,
+        closed: true,
+        intervals: e.intervals.filter((i) => i.duration.trim() || i.value.trim()),
+      };
+    }
+    const sets = e.sets.filter((s) => s.endedAt !== undefined);
+    const last = sets.length - 1;
+    return {
+      ...e,
+      closed: true,
+      sets: sets.map((s, i) => (i === last ? { ...s, done: true } : s)),
+    };
+  });
+}
+
+/** Reopens a closed exercise. Its sets stay finished until a new one is started or edited. */
+export function openExercise(d: WorkoutDraft, exerciseId: string): WorkoutDraft {
+  return mapExercise(d, exerciseId, (e) => ({ ...e, closed: false }));
+}
+
+/**
+ * End set: finishes the latest set, so it shows as a compact line and Start set comes
+ * next. A latest set with nothing entered yet (no reps) is dropped instead, since it would
+ * never be saved.
+ */
+export function endLatestSet(d: WorkoutDraft, exerciseId: string): WorkoutDraft {
+  return mapWeightExercise(d, exerciseId, (e) => {
+    const last = e.sets[e.sets.length - 1];
+    if (!last) return e;
+    const sets =
+      last.endedAt === undefined
+        ? e.sets.slice(0, -1)
+        : [...e.sets.slice(0, -1), { ...last, done: true }];
+    return { ...e, sets };
+  });
+}

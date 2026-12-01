@@ -19,6 +19,11 @@ export interface SetDraft {
   startedAt: number;
   /** Epoch ms of the first entry of reps or weight; see recordSetEntry. */
   endedAt?: number;
+  /**
+   * Finished: shown as a compact read-only line even though it's the latest set (Done, or
+   * loaded from the database). Screen state only; not saved.
+   */
+  done?: boolean;
   segments: SegmentDraft[];
 }
 
@@ -43,6 +48,8 @@ export interface WeightExerciseDraft {
    * New workout and leaving again stores nothing (see toPersistable).
    */
   planned?: boolean;
+  /** Closed with Done: shown as a compact summary until tapped. Screen state only. */
+  closed?: boolean;
   sets: SetDraft[];
 }
 
@@ -52,6 +59,8 @@ export interface CardioExerciseDraft {
   typeChosen?: boolean;
   /** See WeightExerciseDraft.planned. */
   planned?: boolean;
+  /** See WeightExerciseDraft.closed. */
+  closed?: boolean;
   name: string;
   type: 'cardio';
   metric: CardioMetric;

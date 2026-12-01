@@ -50,6 +50,7 @@ function twoSets(): WorkoutDraft {
             id: 's1',
             startedAt: 1_000,
             endedAt: 2_000,
+            done: true, // finished when set 2 started
             segments: [
               { id: 'g1', reps: '8', weight: '110' },
               { id: 'g2', reps: '4', weight: '97.5' },
@@ -469,5 +470,82 @@ describe('type toggle', () => {
     await waitFor(() =>
       expect(editor.draft.value.exercises[0]).toMatchObject({ type: 'weights', typeChosen: true }),
     );
+  });
+});
+
+describe('Done', () => {
+  const card = () => screen.getByRole('region', { name: 'Chest press' });
+  const lines = () => [...card().querySelectorAll('.summary-part')].map((l) => l.textContent);
+
+  it('closes the exercise to a summary, dropping the started set with no reps; Edit reopens it', async () => {
+    editor = createEditor(await getDb(), twoSets(), { existing: false });
+    render(<Harness editor={editor} />);
+    await userEvent.click(within(card()).getByRole('button', { name: 'Done' }));
+
+    const head = within(card()).getByRole('button', { name: /^Chest press/ });
+    expect(head.textContent).toBe('Chest press1 setEdit');
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    expect(lines()).toEqual(['8 at 110 kg', '4 at 97.5 kg']);
+    expect(within(card()).queryByRole('button', { name: /Start set/ })).toBeNull();
+    expect(card().querySelector('input')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(head));
+
+    await userEvent.click(head);
+    // Open again, with set 1 still finished: a compact line until edited or a set starts.
+    expect(within(card()).getByRole('button', { name: 'Start set 2' })).toBeTruthy();
+    expect(row(0).querySelector('.stepper')).toBeNull();
+    expect(within(card()).getByRole('button', { name: 'Done' })).toBeTruthy();
+  });
+
+  it('a saved workout opens with its logged exercises closed', async () => {
+    const draft = toDraft({
+      id: 'w',
+      date: '2026-11-27',
+      startTime: '18:00',
+      exercises: [
+        {
+          id: 'e',
+          name: 'Chest press',
+          type: 'weights',
+          unit: 'kg',
+          sets: [{ startedAt: 1, endedAt: 2, segments: [{ reps: 8, weight: 110 }] }],
+        },
+        { id: 'c', name: 'Bike', type: 'cardio', metric: 'level', intervals: [] },
+      ],
+    });
+    editor = createEditor(await getDb(), draft, { existing: true });
+    render(<Harness editor={editor} />);
+    expect(within(card()).getByRole('button', { name: /^Chest press/ }).textContent).toBe(
+      'Chest press1 setEdit',
+    );
+    // Nothing logged yet: still open.
+    expect(
+      within(screen.getByRole('region', { name: 'Bike' })).getByRole('button', {
+        name: '+ Interval',
+      }),
+    ).toBeTruthy();
+  });
+});
+
+describe('End set', () => {
+  const card = () => screen.getByRole('region', { name: 'Chest press' });
+
+  it('is the main button while a set is open; it ends the set and Start set comes next', async () => {
+    editor = createEditor(await getDb(), twoSets(), { existing: false });
+    render(<Harness editor={editor} />);
+    expect(within(card()).queryByRole('button', { name: /^Start set/ })).toBeNull();
+    await userEvent.type(within(row(1)).getByLabelText('Set 2 reps'), '6');
+    await userEvent.click(within(card()).getByRole('button', { name: 'End set 2' }));
+    expect(row(1).querySelector('.stepper')).toBeNull();
+    expect(row(1).querySelector('.summary-text')?.textContent).toBe('6 at 97.5 kg');
+    expect(within(card()).getByRole('button', { name: 'Start set 3' })).toBeTruthy();
+  });
+
+  it('removes a set with nothing entered', async () => {
+    editor = createEditor(await getDb(), twoSets(), { existing: false });
+    render(<Harness editor={editor} />);
+    await userEvent.click(within(card()).getByRole('button', { name: 'End set 2' }));
+    expect(rows()).toHaveLength(1);
+    expect(within(card()).getByRole('button', { name: 'Start set 2' })).toBeTruthy();
   });
 });

@@ -1,15 +1,19 @@
 import type { CardioExerciseDraft } from '../model/draft';
 import {
   addInterval,
+  closeExercise,
   editInterval,
   mapCardioExercise,
+  openExercise,
   removeExercise,
   removeInterval,
 } from '../model/edit';
 import { formatDuration, parseAmount, parseDuration } from '../model/parse';
 import type { ExerciseName } from '../model/types';
 import type { Editor } from '../state/editor';
+import { ClosedExercise } from './ClosedExercise';
 import { Combobox } from './Combobox';
+import { focusLater } from './ExerciseCard';
 import { Icon } from './Icon';
 import { showToast } from './toastStore';
 import { TypeToggle } from './TypeToggle';
@@ -44,6 +48,36 @@ export function CardioCard({ editor, exercise: ex, names, onNamesOpen, onPickNam
       label: 'Undo',
       run: () => editor.update(restore),
     });
+  }
+
+  if (ex.closed) {
+    const n = ex.intervals.length;
+    return (
+      <ClosedExercise
+        name={ex.name}
+        summary={total > 0 ? formatDuration(total) : `${n} interval${n === 1 ? '' : 's'}`}
+        onOpen={() => {
+          editor.update((d) => openExercise(d, ex.id));
+          focusLater(`[data-exercise-id="${ex.id}"] .start-set`);
+        }}
+      >
+        {n > 0 && (
+          <ol class="sets">
+            {ex.intervals.map((iv, i) => (
+              <li key={iv.id} class="set compact">
+                <span class="set-number">{i + 1}</span>
+                <span class="summary-text">
+                  <span class="summary-part">
+                    {iv.duration || '–'} <span class="at">at</span> {iv.value || '–'}{' '}
+                    <span class="unit">level</span>
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </ClosedExercise>
+    );
   }
 
   return (
@@ -139,13 +173,25 @@ export function CardioCard({ editor, exercise: ex, names, onNamesOpen, onPickNam
       )}
       {total > 0 && <p class="hint total">Total {formatDuration(total)}</p>}
 
-      <button
-        type="button"
-        class="button start-set"
-        onClick={() => editor.update((d) => addInterval(d, ex.id))}
-      >
-        + Interval
-      </button>
+      <div class="card-actions">
+        <button
+          type="button"
+          class="button start-set"
+          onClick={() => editor.update((d) => addInterval(d, ex.id))}
+        >
+          + Interval
+        </button>
+        <button
+          type="button"
+          class="button card-done"
+          onClick={() => {
+            editor.update((d) => closeExercise(d, ex.id));
+            focusLater(`[data-exercise-id="${ex.id}"] .closed-head`);
+          }}
+        >
+          Done
+        </button>
+      </div>
     </section>
   );
 }

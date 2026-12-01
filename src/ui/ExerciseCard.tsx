@@ -13,9 +13,12 @@ import type { SetDraft, WeightExerciseDraft } from '../model/draft';
 import { startSet } from '../model/draft';
 import {
   addSegment,
+  closeExercise,
   editSegment,
+  endLatestSet,
   mapSet,
   mapWeightExercise,
+  openExercise,
   removeExercise,
   removeSegment,
   removeSet,
@@ -27,6 +30,7 @@ import type { ExerciseName, Unit } from '../model/types';
 import { nameKey } from '../model/validate';
 import type { Editor } from '../state/editor';
 import { settings } from '../state/settings';
+import { ClosedExercise } from './ClosedExercise';
 import { Combobox } from './Combobox';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
@@ -119,7 +123,12 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
         const withUnit = applyLastUse(e, found, settings.value.defaultUnit);
         return {
           ...withUnit,
-          sets: [...withUnit.sets, startSet(now, defaultSetWeight(withUnit, found))],
+          // The set before is finished now, so it stays a compact line if it
+          // becomes the latest again (e.g. the new one is removed).
+          sets: [
+            ...withUnit.sets.map((s) => (s.done ? s : { ...s, done: true })),
+            startSet(now, defaultSetWeight(withUnit, found)),
+          ],
         };
       }),
     );
@@ -134,6 +143,41 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
       label: 'Undo',
       run: () => editor.update(restore),
     });
+  }
+
+  const latest = ex.sets[ex.sets.length - 1];
+  /** The latest set is still being entered (not ended with End set or Done). */
+  const latestOpen = latest !== undefined && !latest.done;
+
+  /** Done: finish the latest set and close the exercise to a summary. */
+  function done() {
+    setReopened(new Set());
+    editor.update((d) => closeExercise(d, ex.id));
+    focusLater(`[data-exercise-id="${ex.id}"] .closed-head`);
+  }
+
+  if (ex.closed) {
+    return (
+      <ClosedExercise
+        name={ex.name}
+        summary={`${ex.sets.length} set${ex.sets.length === 1 ? '' : 's'}`}
+        onOpen={() => {
+          editor.update((d) => openExercise(d, ex.id));
+          focusLater(`[data-exercise-id="${ex.id}"] .start-set`);
+        }}
+      >
+        {ex.sets.length > 0 && (
+          <ol class="sets">
+            {ex.sets.map((set, i) => (
+              <li key={set.id} class="set compact">
+                <span class="set-number">{i + 1}</span>
+                <SetLines set={set} unit={ex.unit} />
+              </li>
+            ))}
+          </ol>
+        )}
+      </ClosedExercise>
+    );
   }
 
   return (
@@ -185,7 +229,7 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
               index={i}
               previous={ex.sets[i - 1]}
               timing={timings[i] ?? {}}
-              editable={i === ex.sets.length - 1 || reopened.has(set.id)}
+              editable={(i === ex.sets.length - 1 && !set.done) || reopened.has(set.id)}
               isLast={i === ex.sets.length - 1}
               onEdit={() => setReopened((r) => new Set(r).add(set.id))}
               onDoneEditing={() =>
@@ -200,9 +244,28 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
         </ol>
       )}
 
-      <button type="button" class="button start-set" onClick={() => void startNewSet()}>
-        Start set {ex.sets.length + 1}
-      </button>
+      <div class="card-actions">
+        {/* The blue button is the next step: end the open set, or start the next one. */}
+        {latestOpen ? (
+          <button
+            type="button"
+            class="button start-set"
+            onClick={() => {
+              setReopened(new Set());
+              editor.update((d) => endLatestSet(d, ex.id));
+            }}
+          >
+            End set {ex.sets.length}
+          </button>
+        ) : (
+          <button type="button" class="button start-set" onClick={() => void startNewSet()}>
+            Start set {ex.sets.length + 1}
+          </button>
+        )}
+        <button type="button" class="button card-done" onClick={done}>
+          Done
+        </button>
+      </div>
     </section>
   );
 }
@@ -288,7 +351,10 @@ function SetRow(props: SetRowProps) {
   const label = `Set ${index + 1}`;
 
   return (
-    <li class={`set ${complete ? '' : 'incomplete'} ${menuOpen ? 'pressed' : ''}`} {...longPress}>
+    <li
+      class={`set ${editable ? '' : 'compact'} ${complete ? '' : 'incomplete'} ${menuOpen ? 'pressed' : ''}`}
+      {...longPress}
+    >
       <button
         ref={numberButton}
         type="button"
@@ -371,7 +437,7 @@ function SetRow(props: SetRowProps) {
                 + drop
               </button>
               <span class="spacer" />
-              {!isLast && (
+              {(!isLast || set.done) && (
                 <button type="button" class="link small" onClick={props.onDoneEditing}>
                   Done
                 </button>
@@ -402,14 +468,7 @@ function SetRow(props: SetRowProps) {
         ) : (
           <div class="set-summary">
             {/* One line per drop. */}
-            <span class="summary-text">
-              {set.segments.map((g) => (
-                <span key={g.id} class="summary-part">
-                  {g.reps || '–'} <span class="at">at</span> {g.weight || '–'}{' '}
-                  <span class="unit">{ex.unit}</span>
-                </span>
-              ))}
-            </span>
+            <SetLines set={set} unit={ex.unit} />
             <button
               type="button"
               class={`icon-button tiny ${showDetails ? 'active' : ''}`}
@@ -476,4 +535,23 @@ function SetRow(props: SetRowProps) {
       )}
     </li>
   );
+}
+
+/** A set's read-only lines, one per drop: "8 at 110 kg", then "4 at 97.5 kg". */
+function SetLines({ set, unit }: { set: SetDraft; unit: Unit }) {
+  return (
+    <span class="summary-text">
+      {set.segments.map((g) => (
+        <span key={g.id} class="summary-part">
+          {g.reps || '–'} <span class="at">at</span> {g.weight || '–'}{' '}
+          <span class="unit">{unit}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Focuses an element once the next render is on screen (the card is replaced). */
+export function focusLater(selector: string) {
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus());
 }

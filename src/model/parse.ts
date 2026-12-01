@@ -16,15 +16,27 @@ export function parseAmount(s: string): number | null {
 }
 
 /**
- * Duration in seconds. Accepts plain seconds ("90"), "m:ss" ("1:30", "12:05")
- * and "h:mm:ss" ("1:02:03"). "." also works as the separator ("1.30" = 1:30), since
- * phone number pads have "." but not ":". Returns null for anything else, including 0.
+ * Duration in seconds, typed on a phone's number pad, which has no ":".
+ * - 1–2 digits are whole minutes: "5" = 5:00, "45" = 45:00.
+ * - 3–6 digits are read from the right, like a microwave: the last two are seconds, the
+ *   two before minutes, then hours: "500" = 5:00, "130" = 1:30, "1230" = 12:30,
+ *   "10000" = 1:00:00.
+ * - "m:ss" ("1:30") and "h:mm:ss" ("1:02:03"), with "." or "," also accepted as the
+ *   separator ("1.30", "1,30"), for keypads that show one of those.
+ * Returns null for anything else, including 0 and seconds or minutes of 60 or more.
  */
 export function parseDuration(s: string): number | null {
-  const t = s.trim().replace(/\./g, ':');
+  const t = s.trim().replace(/[.,]/g, ':');
   let seconds: number;
-  if (/^\d+$/.test(t)) {
-    seconds = Number(t);
+  if (/^\d{1,2}$/.test(t)) {
+    seconds = Number(t) * 60;
+  } else if (/^\d{3,6}$/.test(t)) {
+    const n = t.length;
+    const sec = Number(t.slice(n - 2));
+    const min = Number(t.slice(Math.max(0, n - 4), n - 2));
+    const h = n > 4 ? Number(t.slice(0, n - 4)) : 0;
+    if (sec >= 60 || (n > 4 && min >= 60)) return null;
+    seconds = h * 3600 + min * 60 + sec;
   } else {
     const m = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(t);
     if (!m) return null;

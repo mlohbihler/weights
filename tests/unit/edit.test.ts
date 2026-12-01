@@ -13,6 +13,9 @@ import {
   editInterval,
   isFresh,
   isUntouchedCopy,
+  closeExercise,
+  endLatestSet,
+  openExercise,
   removeCopies,
   removeInterval,
   addSegment,
@@ -199,5 +202,38 @@ describe('exercises copied from the last workout', () => {
     const { draft, restore } = removeCopies(d);
     expect(draft).toBe(d);
     expect(restore(d)).toBe(d);
+  });
+});
+
+describe('closing an exercise (Done)', () => {
+  it('finishes the latest set and drops started sets with nothing entered', () => {
+    let d = withSets(); // s1 and s2 started, neither with reps yet
+    d = editSegment(d, 'e', 's1', sets(d)[0]?.segments[0]?.id ?? '', 'reps', '8', 1500);
+    const closed = closeExercise(d, 'e');
+    expect(closed.exercises[0]).toMatchObject({ closed: true });
+    expect(sets(closed).map((s) => [s.id, s.done])).toEqual([['s1', true]]);
+    expect(openExercise(closed, 'e').exercises[0]).toMatchObject({ closed: false });
+  });
+
+  it('drops blank intervals of a cardio exercise', () => {
+    let d = addExercise(base(), { ...newCardioExercise('Bike'), id: 'c' });
+    d = addInterval(d, 'c');
+    const [first] = d.exercises[0]?.type === 'cardio' ? d.exercises[0].intervals : [];
+    d = editInterval(d, 'c', first?.id ?? '', 'duration', '5:00');
+    const closed = closeExercise(d, 'c').exercises[0];
+    expect(closed?.type === 'cardio' && closed.intervals.map((i) => i.duration)).toEqual(['5:00']);
+  });
+});
+
+describe('endLatestSet', () => {
+  it('finishes the latest set once it has reps, and drops it if it has none', () => {
+    let d = withSets(); // s1 and s2 started, no reps yet
+    expect(sets(endLatestSet(d, 'e')).map((s) => s.id)).toEqual(['s1']);
+    d = editSegment(d, 'e', 's2', sets(d)[1]?.segments[0]?.id ?? '', 'reps', '8', 2500);
+    expect(sets(endLatestSet(d, 'e')).map((s) => [s.id, s.done])).toEqual([
+      ['s1', undefined],
+      ['s2', true],
+    ]);
+    expect(endLatestSet(base(), 'e')).toEqual(base());
   });
 });

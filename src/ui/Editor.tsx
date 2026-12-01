@@ -221,7 +221,7 @@ function WorkoutEnd({ editor }: { editor: EditorStore }) {
       <div class="workout-end">
         <button
           type="button"
-          class="button primary end"
+          class="button end"
           disabled={!editor.persisted.value}
           aria-describedby={editor.persisted.value ? undefined : 'end-hint'}
           onClick={() => {

@@ -29,7 +29,16 @@ describe('parseAmount', () => {
 
 describe('parseDuration', () => {
   it.each([
-    ['90', 90],
+    // Digits only: 1–2 are minutes; more are read from the right as [h][mm]ss.
+    ['5', 300],
+    ['45', 2700],
+    ['90', 5400],
+    ['500', 300],
+    ['130', 90],
+    ['045', 45],
+    ['1230', 750],
+    ['10000', 3600],
+    ['10203', 3723],
     ['1:30', 90],
     ['0:45', 45],
     ['12:05', 725],
@@ -38,12 +47,27 @@ describe('parseDuration', () => {
     ['1.30', 90],
     ['12.05', 725],
     ['1.02.03', 3723],
+    ['1,30', 90],
   ])('parses %j', (input, expected) => expect(parseDuration(input)).toBe(expected));
 
-  it.each(['', '0', '0:00', '1:60', '1:5', '1:60:00', 'a:bc', '1:30:', '1.5', '1.60'])(
-    'rejects %j',
-    (input) => expect(parseDuration(input)).toBeNull(),
-  );
+  it.each([
+    '',
+    '0',
+    '00',
+    '000',
+    '0:00',
+    '1:60',
+    '1:5',
+    '1:60:00',
+    'a:bc',
+    '1:30:',
+    '1:',
+    '1.5',
+    '1.60',
+    '190',
+    '16000',
+    '1234567',
+  ])('rejects %j', (input) => expect(parseDuration(input)).toBeNull());
 });
 
 describe('formatDuration', () => {
