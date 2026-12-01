@@ -119,7 +119,7 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
      - **Resume** clears `endTime`/`endedAt` and brings back the End button. It's available for 10 minutes after End was pressed.
      - The window is worked out from the stored `endedAt`, so it survives a reload or the app being closed. A timer hides Resume when the window runs out.
      - After the window, the end time shows as a normal time field. It can be corrected by hand but not un-ended.
-     - Ending doesn't lock the workout: exercises can still be edited afterwards.
+     - Ending doesn't lock the workout: logged exercises can still be opened and corrected afterwards, but **+ Add exercise** is hidden (Resume brings it back).
 3. **Settings** (`#/settings`, small; the gear at the top right of the workout list):
    - **Default unit** (kg | lb) for exercises that have never been logged; the others keep the unit they were last logged in.
    - **Weight step** per unit for − / + (default 5 kg / 5 lb), picked from common increments (kg: 0.5, 1, 1.25, 2, 2.5, 5, 10; lb: 1, 1.25, 2.5, 5, 10, 15, 20).

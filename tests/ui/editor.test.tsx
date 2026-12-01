@@ -84,6 +84,22 @@ describe('editor', () => {
     expect(units.map((u) => u.value)).toEqual(['kg', 'lb']);
   });
 
+  it('an ended workout has no + Add exercise until it is resumed', async () => {
+    const ended = createEditor(
+      await getDb(),
+      toDraft({ ...workout, endTime: '19:00', endedAt: Date.now() }),
+      { existing: true },
+    );
+    try {
+      render(<Editor editor={ended} />);
+      expect(screen.queryByRole('button', { name: '+ Add exercise' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+      expect(screen.getByRole('button', { name: '+ Add exercise' })).toBeTruthy();
+    } finally {
+      await ended.dispose({ save: false });
+    }
+  });
+
   it('announces a failed save, but not every routine one', async () => {
     const db = await openWeightsDb(`test-${crypto.randomUUID()}`);
     const failing = createEditor(db, toDraft(workout), { existing: true });

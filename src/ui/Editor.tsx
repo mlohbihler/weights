@@ -166,16 +166,19 @@ export function Editor({ editor }: { editor: EditorStore }) {
         />
       ))}
 
-      <button
-        ref={addButton}
-        type="button"
-        class="button add-exercise"
-        onClick={() =>
-          editor.update((x) => addExercise(x, newWeightExercise(settings.value.defaultUnit)))
-        }
-      >
-        + Add exercise
-      </button>
+      {/* An ended workout takes no new exercises (Resume brings this back). */}
+      {!d.endTime && (
+        <button
+          ref={addButton}
+          type="button"
+          class="button add-exercise"
+          onClick={() =>
+            editor.update((x) => addExercise(x, newWeightExercise(settings.value.defaultUnit)))
+          }
+        >
+          + Add exercise
+        </button>
+      )}
 
       <WorkoutEnd editor={editor} />
 
