@@ -21,7 +21,12 @@ if (typeof window !== 'undefined') {
     proto.close = function (this: HTMLDialogElement) {
       if (!this.hasAttribute('open')) return;
       this.removeAttribute('open');
-      setTimeout(() => this.dispatchEvent(new Event('close')), 0);
+      setTimeout(() => {
+        // Use the dialog's own window: if a test file ends before this fires, the global
+        // Event may already be another realm's, which jsdom rejects (an unhandled error).
+        const view = this.ownerDocument.defaultView;
+        if (view) this.dispatchEvent(new view.Event('close'));
+      }, 0);
     };
   }
 
