@@ -25,7 +25,7 @@ import {
   removeSet,
 } from '../model/edit';
 import { parseAmount, parseReps } from '../model/parse';
-import { formatMs, setTimings, type SetTiming } from '../model/setTiming';
+import { formatMs, previousExerciseEnd, setTimings, type SetTiming } from '../model/setTiming';
 import { clockTime } from '../model/time';
 import type { ExerciseName, Unit } from '../model/types';
 import { nameKey } from '../model/validate';
@@ -135,7 +135,7 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
     );
   }
 
-  const timings = setTimings(ex.sets);
+  const timings = setTimings(ex.sets, previousExerciseEnd(editor.draft.value.exercises, ex.id));
 
   function remove() {
     const { draft, restore } = removeExercise(editor.draft.value, ex.id);

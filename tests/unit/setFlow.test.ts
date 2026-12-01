@@ -9,7 +9,7 @@ import {
   stepReps,
   stepWeight,
 } from '../../src/model/defaults';
-import { formatMs, setTimings } from '../../src/model/setTiming';
+import { formatMs, previousExerciseEnd, setTimings } from '../../src/model/setTiming';
 
 describe('set flow', () => {
   it('Start set creates an empty row with the start time and no end', () => {
@@ -181,5 +181,27 @@ describe('defaultSetReps', () => {
     expect(defaultSetReps({ ...e, sets: [set] })).toBe('8');
     const blank = { ...startSet(0, '100'), id: 't' };
     expect(defaultSetReps({ ...e, sets: [blank] })).toBe('');
+  });
+});
+
+describe('rest before the first set of an exercise', () => {
+  const sets = (...ends: (number | undefined)[]) =>
+    ends.map((endedAt, i) => ({
+      startedAt: i * 100,
+      ...(endedAt === undefined ? {} : { endedAt }),
+    }));
+
+  it('counts from the end of the previous exercise, skipping cardio and empty exercises', () => {
+    const exercises = [
+      { id: 'a', type: 'weights' as const, sets: sets(50, 150) },
+      { id: 'b', type: 'weights' as const, sets: [] },
+      { id: 'c', type: 'cardio' as const },
+      { id: 'd', type: 'weights' as const, sets: sets() },
+    ];
+    expect(previousExerciseEnd(exercises, 'd')).toBe(150);
+    expect(previousExerciseEnd(exercises, 'a')).toBeUndefined();
+    expect(setTimings([{ startedAt: 250, endedAt: 300 }], 150)[0]?.restMs).toBe(100);
+    // An earlier exercise logged later than this set: no rest rather than a negative one.
+    expect(setTimings([{ startedAt: 100 }], 150)[0]?.restMs).toBeUndefined();
   });
 });

@@ -65,6 +65,9 @@ function twoSets(): WorkoutDraft {
 
 let editor: Editor;
 beforeEach(async () => {
+  // Let a focus move queued for the next frame by the previous test (focusLater) happen
+  // now, rather than steal focus in this one (the exercise ids are the same).
+  await new Promise((r) => requestAnimationFrame(r));
   dismissToast();
   const db = await getDb();
   await db.clear('workouts');
