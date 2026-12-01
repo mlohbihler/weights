@@ -12,6 +12,7 @@ import type {
   WeightExerciseDraft,
   WorkoutDraft,
 } from './draft';
+import { parseAmount, parseReps } from './parse';
 import type { ExerciseType, Unit } from './types';
 import {
   newCardioExercise,
@@ -291,11 +292,25 @@ export function changeType(
 }
 
 /**
- * Done: closes an exercise to a compact summary and finishes its latest set. Rows with
- * nothing entered (a started set without reps, a blank interval) are dropped, since they
- * would never be saved.
+ * Finishes a set (End set, Done): it gets `done`, and an end time of `now` if none was
+ * recorded yet, which happens when its pre-filled reps and weight were used as they were.
+ * Returns null for a set that can't be finished because a reps or weight value is
+ * missing or invalid, since it would never be saved.
  */
-export function closeExercise(d: WorkoutDraft, exerciseId: string): WorkoutDraft {
+export function finishSet(s: SetDraft, now: number): SetDraft | null {
+  if (s.endedAt !== undefined) return { ...s, done: true };
+  const complete = s.segments.every(
+    (g) => parseReps(g.reps) !== null && parseAmount(g.weight) !== null,
+  );
+  return complete ? { ...s, endedAt: now, done: true } : null;
+}
+
+/**
+ * Done: closes an exercise to a compact summary and finishes its latest set (finishSet).
+ * Rows that can't be saved (a started set missing reps or weight, a blank interval) are
+ * dropped.
+ */
+export function closeExercise(d: WorkoutDraft, exerciseId: string, now: number): WorkoutDraft {
   return mapExercise(d, exerciseId, (e) => {
     if (e.type === 'cardio') {
       return {
@@ -304,12 +319,11 @@ export function closeExercise(d: WorkoutDraft, exerciseId: string): WorkoutDraft
         intervals: e.intervals.filter((i) => i.duration.trim() || i.value.trim()),
       };
     }
-    const sets = e.sets.filter((s) => s.endedAt !== undefined);
-    const last = sets.length - 1;
+    const sets = e.sets.map((s) => finishSet(s, now)).filter((s): s is SetDraft => s !== null);
     return {
       ...e,
       closed: true,
-      sets: sets.map((s, i) => (i === last ? { ...s, done: true } : s)),
+      sets,
     };
   });
 }
@@ -320,18 +334,14 @@ export function openExercise(d: WorkoutDraft, exerciseId: string): WorkoutDraft 
 }
 
 /**
- * End set: finishes the latest set, so it shows as a compact line and Start set comes
- * next. A latest set with nothing entered yet (no reps) is dropped instead, since it would
- * never be saved.
+ * End set: finishes the latest set (finishSet), so it shows as a compact line and Start set
+ * comes next. A latest set that can't be saved (reps or weight missing) is dropped.
  */
-export function endLatestSet(d: WorkoutDraft, exerciseId: string): WorkoutDraft {
+export function endLatestSet(d: WorkoutDraft, exerciseId: string, now: number): WorkoutDraft {
   return mapWeightExercise(d, exerciseId, (e) => {
     const last = e.sets[e.sets.length - 1];
     if (!last) return e;
-    const sets =
-      last.endedAt === undefined
-        ? e.sets.slice(0, -1)
-        : [...e.sets.slice(0, -1), { ...last, done: true }];
-    return { ...e, sets };
+    const finished = finishSet(last, now);
+    return { ...e, sets: [...e.sets.slice(0, -1), ...(finished ? [finished] : [])] };
   });
 }

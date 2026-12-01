@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { SetDraft, WeightExerciseDraft } from '../../src/model/draft';
-import { recordSetEntry, startSet } from '../../src/model/draft';
+import { newWeightExercise, recordSetEntry, startSet } from '../../src/model/draft';
 import {
   applyLastUse,
   chooseUnit,
+  defaultSetReps,
   defaultSetWeight,
   stepReps,
   stepWeight,
@@ -168,5 +169,17 @@ describe('stepReps', () => {
     expect(stepReps('', '', -1)).toBe('');
     expect(stepReps('1', '', -1)).toBe('1');
     expect(stepReps('', '1', -1)).toBe('1');
+  });
+});
+
+describe('defaultSetReps', () => {
+  it("repeats the previous set's reps (its first segment), or nothing for the first set", () => {
+    const e = newWeightExercise('kg', 'Squat');
+    expect(defaultSetReps(e)).toBe('');
+    const set = { ...startSet(0, '100', '8'), id: 's' };
+    set.segments.push({ id: 'g', reps: '4', weight: '90' });
+    expect(defaultSetReps({ ...e, sets: [set] })).toBe('8');
+    const blank = { ...startSet(0, '100'), id: 't' };
+    expect(defaultSetReps({ ...e, sets: [blank] })).toBe('');
   });
 });

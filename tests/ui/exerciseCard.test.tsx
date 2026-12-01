@@ -538,7 +538,19 @@ describe('End set', () => {
     await userEvent.click(within(card()).getByRole('button', { name: 'End set 2' }));
     expect(row(1).querySelector('.stepper')).toBeNull();
     expect(row(1).querySelector('.summary-text')?.textContent).toBe('6 at 97.5 kg');
-    expect(within(card()).getByRole('button', { name: 'Start set 3' })).toBeTruthy();
+    // Set 2 started 1s after set 1 ended.
+    expect(row(1).querySelector('.set-rest')?.textContent).toBe('0:01 rest');
+    expect(row(0).querySelector('.set-rest')).toBeNull();
+
+    // The next set starts as a repeat of this one; ending it untouched keeps it.
+    await userEvent.click(within(card()).getByRole('button', { name: 'Start set 3' }));
+    await waitFor(() =>
+      expect(within(row(2)).getByLabelText('Set 3 reps')).toHaveProperty('value', '6'),
+    );
+    expect(within(row(2)).getByLabelText('Set 3 weight in kg')).toHaveProperty('value', '97.5');
+    await userEvent.click(within(card()).getByRole('button', { name: 'End set 3' }));
+    expect(row(2).querySelector('.summary-text')?.textContent).toBe('6 at 97.5 kg');
+    expect(sets()[2]?.endedAt).toBeTypeOf('number');
   });
 
   it('removes a set with nothing entered', async () => {

@@ -881,6 +881,19 @@ select:focus {
 .set.compact .set-summary .icon-button {
   margin-top: 0;
 }
+/* Rest before a finished set, on the right of its first line */
+.set-rest {
+  flex: none;
+  padding-top: 4px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 24px;
+  white-space: nowrap;
+}
+.set.compact.with-rest {
+  grid-template-columns: 1.4rem 1fr auto; /* number, lines, rest */
+}
 
 /* Settings */
 .group-title,

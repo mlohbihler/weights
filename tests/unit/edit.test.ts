@@ -15,6 +15,7 @@ import {
   isUntouchedCopy,
   closeExercise,
   endLatestSet,
+  finishSet,
   openExercise,
   removeCopies,
   removeInterval,
@@ -209,7 +210,7 @@ describe('closing an exercise (Done)', () => {
   it('finishes the latest set and drops started sets with nothing entered', () => {
     let d = withSets(); // s1 and s2 started, neither with reps yet
     d = editSegment(d, 'e', 's1', sets(d)[0]?.segments[0]?.id ?? '', 'reps', '8', 1500);
-    const closed = closeExercise(d, 'e');
+    const closed = closeExercise(d, 'e', 9_000);
     expect(closed.exercises[0]).toMatchObject({ closed: true });
     expect(sets(closed).map((s) => [s.id, s.done])).toEqual([['s1', true]]);
     expect(openExercise(closed, 'e').exercises[0]).toMatchObject({ closed: false });
@@ -220,7 +221,7 @@ describe('closing an exercise (Done)', () => {
     d = addInterval(d, 'c');
     const [first] = d.exercises[0]?.type === 'cardio' ? d.exercises[0].intervals : [];
     d = editInterval(d, 'c', first?.id ?? '', 'duration', '5:00');
-    const closed = closeExercise(d, 'c').exercises[0];
+    const closed = closeExercise(d, 'c', 9_000).exercises[0];
     expect(closed?.type === 'cardio' && closed.intervals.map((i) => i.duration)).toEqual(['5:00']);
   });
 });
@@ -228,12 +229,24 @@ describe('closing an exercise (Done)', () => {
 describe('endLatestSet', () => {
   it('finishes the latest set once it has reps, and drops it if it has none', () => {
     let d = withSets(); // s1 and s2 started, no reps yet
-    expect(sets(endLatestSet(d, 'e')).map((s) => s.id)).toEqual(['s1']);
+    expect(sets(endLatestSet(d, 'e', 9_000)).map((s) => s.id)).toEqual(['s1']);
     d = editSegment(d, 'e', 's2', sets(d)[1]?.segments[0]?.id ?? '', 'reps', '8', 2500);
-    expect(sets(endLatestSet(d, 'e')).map((s) => [s.id, s.done])).toEqual([
+    expect(sets(endLatestSet(d, 'e', 9_000)).map((s) => [s.id, s.done])).toEqual([
       ['s1', undefined],
       ['s2', true],
     ]);
-    expect(endLatestSet(base(), 'e')).toEqual(base());
+    expect(endLatestSet(base(), 'e', 9_000)).toEqual(base());
+  });
+});
+
+describe('finishSet', () => {
+  it('records the end time of a set used as it was filled in', () => {
+    expect(finishSet({ ...startSet(1000, '100', '8'), id: 's' }, 5000)).toMatchObject({
+      endedAt: 5000,
+      done: true,
+    });
+    const entered = { ...startSet(1000, '100', '8'), id: 's', endedAt: 2000 };
+    expect(finishSet(entered, 5000)).toMatchObject({ endedAt: 2000, done: true });
+    expect(finishSet({ ...startSet(1000, '100'), id: 's' }, 5000)).toBeNull();
   });
 });

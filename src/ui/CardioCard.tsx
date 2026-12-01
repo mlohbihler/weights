@@ -185,7 +185,7 @@ export function CardioCard({ editor, exercise: ex, names, onNamesOpen, onPickNam
           type="button"
           class="button card-done"
           onClick={() => {
-            editor.update((d) => closeExercise(d, ex.id));
+            editor.update((d) => closeExercise(d, ex.id, Date.now()));
             focusLater(`[data-exercise-id="${ex.id}"] .closed-head`);
           }}
         >

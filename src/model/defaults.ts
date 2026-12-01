@@ -51,6 +51,15 @@ export function defaultSetWeight(exercise: WeightExerciseDraft, last?: LastUse):
 }
 
 /**
+ * The reps to pre-fill when starting a set: the previous set's (its first segment, for a
+ * drop set), since sets are often repeated as they were. Empty for the first set.
+ */
+export function defaultSetReps(exercise: WeightExerciseDraft): string {
+  const reps = exercise.sets[exercise.sets.length - 1]?.segments[0]?.reps ?? '';
+  return parseReps(reps) === null ? '' : reps.trim();
+}
+
+/**
  * The weight after one tap of − or +: `current` (or `fallback` when the field is empty,
  * e.g. the placeholder from the previous drop) moved by `delta`, never below 0. A value
  * off the step grid snaps to the next grid point in that direction first, so 122 − 5

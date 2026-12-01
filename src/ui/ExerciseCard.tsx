@@ -4,6 +4,7 @@ import { findLastUse } from '../db/workouts';
 import {
   applyLastUse,
   chooseUnit,
+  defaultSetReps,
   defaultSetWeight,
   stepReps,
   stepWeight,
@@ -127,7 +128,7 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
           // becomes the latest again (e.g. the new one is removed).
           sets: [
             ...withUnit.sets.map((s) => (s.done ? s : { ...s, done: true })),
-            startSet(now, defaultSetWeight(withUnit, found)),
+            startSet(now, defaultSetWeight(withUnit, found), defaultSetReps(withUnit)),
           ],
         };
       }),
@@ -152,7 +153,7 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
   /** Done: finish the latest set and close the exercise to a summary. */
   function done() {
     setReopened(new Set());
-    editor.update((d) => closeExercise(d, ex.id));
+    editor.update((d) => closeExercise(d, ex.id, Date.now()));
     focusLater(`[data-exercise-id="${ex.id}"] .closed-head`);
   }
 
@@ -169,9 +170,10 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
         {ex.sets.length > 0 && (
           <ol class="sets">
             {ex.sets.map((set, i) => (
-              <li key={set.id} class="set compact">
+              <li key={set.id} class="set compact with-rest">
                 <span class="set-number">{i + 1}</span>
                 <SetLines set={set} unit={ex.unit} />
+                <Rest ms={timings[i]?.restMs} />
               </li>
             ))}
           </ol>
@@ -252,7 +254,7 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
             class="button start-set"
             onClick={() => {
               setReopened(new Set());
-              editor.update((d) => endLatestSet(d, ex.id));
+              editor.update((d) => endLatestSet(d, ex.id, Date.now()));
             }}
           >
             End set {ex.sets.length}
@@ -469,6 +471,7 @@ function SetRow(props: SetRowProps) {
           <div class="set-summary">
             {/* One line per drop. */}
             <SetLines set={set} unit={ex.unit} />
+            <Rest ms={timing.restMs} />
             <button
               type="button"
               class={`icon-button tiny ${showDetails ? 'active' : ''}`}
@@ -554,4 +557,9 @@ function SetLines({ set, unit }: { set: SetDraft; unit: Unit }) {
 /** Focuses an element once the next render is on screen (the card is replaced). */
 export function focusLater(selector: string) {
   requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus());
+}
+
+/** The rest before a finished set (previous set's end → its start), e.g. "1:45 rest". */
+function Rest({ ms }: { ms: number | undefined }) {
+  return ms === undefined ? null : <span class="set-rest">{formatMs(ms)} rest</span>;
 }

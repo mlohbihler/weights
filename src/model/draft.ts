@@ -118,12 +118,13 @@ export function newSegment(reps = '', weight = ''): SegmentDraft {
 }
 
 /**
- * Start set: creates the set row and records its start time. The weight is pre-filled
- * with `weight` (see defaultSetWeight); reps start empty. A pre-filled weight is not an
- * entry, so it doesn't record the end time: typing reps (or changing the weight) does.
+ * Start set: creates the set row and records its start time. Reps and weight are
+ * pre-filled with `reps` and `weight` (see defaultSetReps, defaultSetWeight). Pre-filled
+ * values aren't an entry, so they don't record the end time: entering reps does, or
+ * End set / Done for a set left as it was filled in (see finishSet).
  */
-export function startSet(now: number, weight = ''): SetDraft {
-  return { id: newId(), startedAt: now, segments: [newSegment('', weight)] };
+export function startSet(now: number, weight = '', reps = ''): SetDraft {
+  return { id: newId(), startedAt: now, segments: [newSegment(reps, weight)] };
 }
 
 /**
