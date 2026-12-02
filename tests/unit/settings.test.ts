@@ -27,13 +27,19 @@ describe('parseSettings', () => {
       defaultUnit: 'kg',
       weightStep: { kg: 5, lb: 5 },
       dropReps: 3,
+      firstSetReps: 12,
     });
   });
 
   it('reads saved settings', () => {
     expect(
       parseSettings('{"defaultUnit":"lb","weightStep":{"kg":2.5,"lb":10},"dropReps":5}'),
-    ).toEqual({ defaultUnit: 'lb', weightStep: { kg: 2.5, lb: 10 }, dropReps: 5 });
+    ).toEqual({
+      defaultUnit: 'lb',
+      weightStep: { kg: 2.5, lb: 10 },
+      dropReps: 5,
+      firstSetReps: 12,
+    });
   });
 
   it('replaces only the fields that are missing or invalid', () => {
@@ -41,6 +47,7 @@ describe('parseSettings', () => {
       defaultUnit: 'kg',
       weightStep: { kg: 5, lb: 2.5 },
       dropReps: 3,
+      firstSetReps: 12,
     });
     expect(parseSettings('{"defaultUnit":"lb"}')).toEqual({
       ...DEFAULT_SETTINGS,
@@ -81,11 +88,12 @@ describe('loading and saving', () => {
     const store = memoryStore();
     updateSettings({ defaultUnit: 'lb' }, store);
     updateSettings({ weightStep: { kg: 2.5, lb: 5 } }, store);
-    updateSettings({ dropReps: 4 }, store);
+    updateSettings({ dropReps: 4, firstSetReps: 12 }, store);
     expect(settings.value).toEqual({
       defaultUnit: 'lb',
       weightStep: { kg: 2.5, lb: 5 },
       dropReps: 4,
+      firstSetReps: 12,
     });
     expect(loadSettings(store)).toEqual(settings.value);
   });

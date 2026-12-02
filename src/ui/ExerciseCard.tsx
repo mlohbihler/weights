@@ -128,7 +128,11 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
           // becomes the latest again (e.g. the new one is removed).
           sets: [
             ...withUnit.sets.map((s) => (s.done ? s : { ...s, done: true })),
-            startSet(now, defaultSetWeight(withUnit, found), defaultSetReps(withUnit)),
+            startSet(
+              now,
+              defaultSetWeight(withUnit, found),
+              defaultSetReps(withUnit, settings.value.firstSetReps),
+            ),
           ],
         };
       }),

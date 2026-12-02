@@ -176,6 +176,8 @@ describe('defaultSetReps', () => {
   it("repeats the previous set's reps (its first segment), or nothing for the first set", () => {
     const e = newWeightExercise('kg', 'Squat');
     expect(defaultSetReps(e)).toBe('');
+    expect(defaultSetReps(e, 12)).toBe('12'); // the first set: the setting
+    expect(defaultSetReps(e, 0)).toBe('');
     const set = { ...startSet(0, '100', '8'), id: 's' };
     set.segments.push({ id: 'g', reps: '4', weight: '90' });
     expect(defaultSetReps({ ...e, sets: [set] })).toBe('8');

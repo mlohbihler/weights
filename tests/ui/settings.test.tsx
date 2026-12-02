@@ -34,7 +34,12 @@ describe('Settings', () => {
     render(<Settings />);
     await userEvent.click(radio('lb'));
     expect(settings.value.defaultUnit).toBe('lb');
-    expect(saved()).toEqual({ defaultUnit: 'lb', weightStep: { kg: 5, lb: 5 }, dropReps: 3 });
+    expect(saved()).toEqual({
+      defaultUnit: 'lb',
+      weightStep: { kg: 5, lb: 5 },
+      dropReps: 3,
+      firstSetReps: 12,
+    });
     expect(radio('lb').checked).toBe(true);
     expect(radio('kg').checked).toBe(false);
   });
@@ -43,7 +48,12 @@ describe('Settings', () => {
     render(<Settings />);
     await userEvent.selectOptions(screen.getByLabelText('Kilograms'), '2.5');
     expect(settings.value.weightStep).toEqual({ kg: 2.5, lb: 5 });
-    expect(saved()).toEqual({ defaultUnit: 'kg', weightStep: { kg: 2.5, lb: 5 }, dropReps: 3 });
+    expect(saved()).toEqual({
+      defaultUnit: 'kg',
+      weightStep: { kg: 2.5, lb: 5 },
+      dropReps: 3,
+      firstSetReps: 12,
+    });
     expect(screen.getByLabelText('Kilograms')).toHaveProperty('value', '2.5');
   });
 
@@ -56,10 +66,27 @@ describe('Settings', () => {
     ]);
     await userEvent.selectOptions(drop, '5');
     expect(settings.value.dropReps).toBe(5);
-    expect(saved()).toEqual({ defaultUnit: 'kg', weightStep: { kg: 5, lb: 5 }, dropReps: 5 });
+    expect(saved()).toEqual({
+      defaultUnit: 'kg',
+      weightStep: { kg: 5, lb: 5 },
+      dropReps: 5,
+      firstSetReps: 12,
+    });
     await userEvent.selectOptions(drop, 'Leave empty');
     expect(settings.value.dropReps).toBe(0);
     expect(drop.value).toBe('0');
+  });
+
+  it('reps in a first set start at 12 and can be changed, or left empty', async () => {
+    render(<Settings />);
+    const first = screen.getByLabelText<HTMLSelectElement>('Reps in a first set');
+    expect(first.value).toBe('12');
+    expect(first.options).toHaveLength(31);
+    await userEvent.selectOptions(first, '10');
+    expect(settings.value.firstSetReps).toBe(10);
+    expect(saved()).toMatchObject({ firstSetReps: 10 });
+    await userEvent.selectOptions(first, 'Leave empty');
+    expect(settings.value.firstSetReps).toBe(0);
   });
 
   it('offers common steps, and still shows a saved step it does not offer', () => {

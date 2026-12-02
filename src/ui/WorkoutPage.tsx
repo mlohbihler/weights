@@ -4,7 +4,7 @@ import type { Db } from '../db/schema';
 import { findPreviousWorkout, getWorkout } from '../db/workouts';
 import { copyExercisesFrom, newWorkoutDraft, type WorkoutDraft } from '../model/draft';
 import { toDraft } from '../model/validate';
-import { navigate } from '../router';
+import { hasNavigated, navigate } from '../router';
 import { createEditor, type Editor as EditorStore } from '../state/editor';
 import { Editor } from './Editor';
 import { dismissToast } from './toastStore';
@@ -69,7 +69,10 @@ export function WorkoutPage({ id }: { id?: string }) {
         const w = await getWorkout(db, id);
         if (!stillWanted()) return;
         if (!w) {
-          setNotFound(true);
+          // Opened straight onto a missing workout (a stale home-screen icon or link):
+          // show the list. Reached from inside the app, say it's gone.
+          if (hasNavigated()) setNotFound(true);
+          else navigate('/', { replace: true });
           return;
         }
         created = createEditor(db, toDraft(w), { existing: true });

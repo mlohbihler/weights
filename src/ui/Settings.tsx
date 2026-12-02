@@ -4,6 +4,7 @@ import { countWorkouts } from '../db/workouts';
 import type { Unit } from '../model/types';
 import {
   DROP_REPS_CHOICES,
+  FIRST_SET_REPS_CHOICES,
   settings,
   updateSettings,
   WEIGHT_STEP_CHOICES,
@@ -79,9 +80,24 @@ export function Settings() {
 
       <section class="settings-group" aria-labelledby="drop-title">
         <h2 id="drop-title" class="group-title">
-          Drop sets
+          Reps
         </h2>
         <div class="settings-list">
+          <div class="settings-row">
+            <label for="first-set-reps">Reps in a first set</label>
+            <select
+              id="first-set-reps"
+              value={String(s.firstSetReps)}
+              aria-describedby="drop-hint"
+              onChange={(e) => updateSettings({ firstSetReps: Number(e.currentTarget.value) })}
+            >
+              {withSaved(FIRST_SET_REPS_CHOICES, s.firstSetReps).map((c) => (
+                <option key={c} value={String(c)}>
+                  {c === 0 ? 'Leave empty' : c}
+                </option>
+              ))}
+            </select>
+          </div>
           <div class="settings-row">
             <label for="drop-reps">Reps in a new drop</label>
             <select
@@ -99,7 +115,8 @@ export function Settings() {
           </div>
         </div>
         <p id="drop-hint" class="hint">
-          Filled in for you when you add a drop with + drop.
+          Filled in for you: the first set of an exercise, and each drop added with + drop. Later
+          sets start with the previous set's reps.
         </p>
       </section>
 

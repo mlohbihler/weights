@@ -52,10 +52,13 @@ export function defaultSetWeight(exercise: WeightExerciseDraft, last?: LastUse):
 
 /**
  * The reps to pre-fill when starting a set: the previous set's (its first segment, for a
- * drop set), since sets are often repeated as they were. Empty for the first set.
+ * drop set), since sets are often repeated as they were. The first set gets `firstSet`
+ * (the Reps in a first set setting; 0 leaves it empty).
  */
-export function defaultSetReps(exercise: WeightExerciseDraft): string {
-  const reps = exercise.sets[exercise.sets.length - 1]?.segments[0]?.reps ?? '';
+export function defaultSetReps(exercise: WeightExerciseDraft, firstSet = 0): string {
+  const previous = exercise.sets[exercise.sets.length - 1];
+  if (!previous) return firstSet > 0 ? String(firstSet) : '';
+  const reps = previous.segments[0]?.reps ?? '';
   return parseReps(reps) === null ? '' : reps.trim();
 }
 
