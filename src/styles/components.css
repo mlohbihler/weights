@@ -881,6 +881,23 @@ select:focus {
 .set.compact .set-summary .icon-button {
   margin-top: 0;
 }
+/* A finished set's lines: tap to edit the set */
+.set-edit {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.set-edit:active {
+  background: var(--bg);
+}
 /* Rest before a finished set, on the right of its first line */
 .set-rest {
   flex: none;

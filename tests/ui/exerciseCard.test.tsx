@@ -480,9 +480,12 @@ describe('Done', () => {
   const card = () => screen.getByRole('region', { name: 'Chest press' });
   const lines = () => [...card().querySelectorAll('.summary-part')].map((l) => l.textContent);
 
-  it('closes the exercise to a summary, dropping the started set with no reps; Edit reopens it', async () => {
+  it('is hidden while a set is open; it closes the exercise to a summary; Edit reopens it', async () => {
     editor = createEditor(await getDb(), twoSets(), { existing: false });
     render(<Harness editor={editor} />);
+    expect(within(card()).queryByRole('button', { name: 'Done' })).toBeNull();
+    // Set 2 has no reps, so ending it removes it.
+    await userEvent.click(within(card()).getByRole('button', { name: 'End set 2' }));
     await userEvent.click(within(card()).getByRole('button', { name: 'Done' }));
 
     const head = within(card()).getByRole('button', { name: /^Chest press/ });
@@ -562,5 +565,45 @@ describe('End set', () => {
     await userEvent.click(within(card()).getByRole('button', { name: 'End set 2' }));
     expect(rows()).toHaveLength(1);
     expect(within(card()).getByRole('button', { name: 'Start set 2' })).toBeTruthy();
+  });
+});
+
+describe('editing a finished set', () => {
+  const card = () => screen.getByRole('region', { name: 'Chest press' });
+  const editSet1 = () => within(card()).getByRole('button', { name: /^Edit set 1:/ });
+
+  it('tapping its line opens it; Done closes it again', async () => {
+    editor = createEditor(await getDb(), twoSets(), { existing: false });
+    render(<Harness editor={editor} />);
+    expect(editSet1().getAttribute('aria-label')).toBe('Edit set 1: 8 at 110, 4 at 97.5 kg');
+    await userEvent.click(within(card()).getByRole('button', { name: 'End set 2' }));
+    expect(within(card()).getByRole('button', { name: 'Done' })).toBeTruthy();
+    await userEvent.click(editSet1());
+    expect(within(row(0)).getByLabelText('Set 1 reps')).toHaveProperty('value', '8');
+    // Only the set's own Done while it's being corrected.
+    expect(within(card()).getAllByRole('button', { name: 'Done' })).toHaveLength(1);
+    await userEvent.click(within(row(0)).getByRole('button', { name: 'Done' }));
+    expect(
+      within(card()).getByRole('button', { name: 'Done' }).classList.contains('card-done'),
+    ).toBe(true);
+    expect(row(0).querySelector('.stepper')).toBeNull();
+  });
+
+  it('holding its line still opens the set menu', async () => {
+    editor = createEditor(await getDb(), twoSets(), { existing: false });
+    render(<Harness editor={editor} />);
+    fireEvent.pointerDown(editSet1(), { button: 2 });
+    fireEvent.contextMenu(editSet1());
+    expect(await screen.findByRole('menu', { name: 'Set 1 options' })).toBeTruthy();
+  });
+
+  it('tapping a set on a closed card opens the exercise with that set ready to edit', async () => {
+    editor = createEditor(await getDb(), twoSets(), { existing: false });
+    render(<Harness editor={editor} />);
+    await userEvent.click(within(card()).getByRole('button', { name: 'End set 2' }));
+    await userEvent.click(within(card()).getByRole('button', { name: 'Done' }));
+    await userEvent.click(editSet1());
+    expect(within(card()).getByRole('button', { name: 'Start set 2' })).toBeTruthy();
+    expect(within(row(0)).getByLabelText('Set 1 reps')).toHaveProperty('value', '8');
   });
 });

@@ -176,7 +176,17 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
             {ex.sets.map((set, i) => (
               <li key={set.id} class="set compact with-rest">
                 <span class="set-number">{i + 1}</span>
-                <SetLines set={set} unit={ex.unit} />
+                <EditSetButton
+                  set={set}
+                  unit={ex.unit}
+                  index={i}
+                  onEdit={(keyboard) => {
+                    // Open the exercise with this set ready to correct.
+                    setReopened((r) => new Set(r).add(set.id));
+                    editor.update((d) => openExercise(d, ex.id));
+                    if (keyboard) focusSetReps(ex.id, i);
+                  }}
+                />
                 <Rest ms={timings[i]?.restMs} />
               </li>
             ))}
@@ -268,9 +278,12 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
             Start set {ex.sets.length + 1}
           </button>
         )}
-        <button type="button" class="button card-done" onClick={done}>
-          Done
-        </button>
+        {/* Not while a set is being entered or corrected: finish that first (one Done at a time). */}
+        {!latestOpen && reopened.size === 0 && (
+          <button type="button" class="button card-done" onClick={done}>
+            Done
+          </button>
+        )}
       </div>
     </section>
   );
@@ -473,8 +486,15 @@ function SetRow(props: SetRowProps) {
           </>
         ) : (
           <div class="set-summary">
-            {/* One line per drop. */}
-            <SetLines set={set} unit={ex.unit} />
+            <EditSetButton
+              set={set}
+              unit={ex.unit}
+              index={index}
+              onEdit={(keyboard) => {
+                props.onEdit();
+                if (keyboard) focusSetReps(ex.id, index);
+              }}
+            />
             <Rest ms={timing.restMs} />
             <button
               type="button"
@@ -566,4 +586,39 @@ export function focusLater(selector: string) {
 /** The rest before a finished set (previous set's end → its start), e.g. "1:45 rest". */
 function Rest({ ms }: { ms: number | undefined }) {
   return ms === undefined ? null : <span class="set-rest">{formatMs(ms)} rest</span>;
+}
+
+/**
+ * A finished set's lines (one per drop), as a button that opens the set for editing.
+ * Holding it still opens the set menu (data-long-press lets useLongPress see it).
+ */
+function EditSetButton({
+  set,
+  unit,
+  index,
+  onEdit,
+}: {
+  set: SetDraft;
+  unit: Unit;
+  index: number;
+  /** `keyboard`: activated with Enter or Space, so focus should follow into the set. */
+  onEdit: (keyboard: boolean) => void;
+}) {
+  const text = set.segments.map((g) => `${g.reps || '–'} at ${g.weight || '–'}`).join(', ');
+  return (
+    <button
+      type="button"
+      class="set-edit"
+      data-long-press
+      aria-label={`Edit set ${index + 1}: ${text} ${unit}`}
+      onClick={(e) => onEdit(e.detail === 0)}
+    >
+      <SetLines set={set} unit={unit} />
+    </button>
+  );
+}
+
+/** After opening a set from the keyboard, put the cursor in its reps. */
+function focusSetReps(exerciseId: string, index: number) {
+  focusLater(`[data-exercise-id="${exerciseId}"] input[aria-label="Set ${index + 1} reps"]`);
 }
