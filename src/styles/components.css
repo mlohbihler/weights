@@ -881,6 +881,13 @@ select:focus {
 .set.compact .set-summary .icon-button {
   margin-top: 0;
 }
+/* Rest timer on the next Start set button */
+.rest-timer {
+  margin-left: 0.6rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  opacity: 0.75;
+}
 /* A finished set's lines: tap to edit the set */
 .set-edit {
   display: block;

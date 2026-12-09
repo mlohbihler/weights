@@ -9,7 +9,7 @@ import {
   stepReps,
   stepWeight,
 } from '../../src/model/defaults';
-import { formatMs, previousExerciseEnd, setTimings } from '../../src/model/setTiming';
+import { formatMs, lastEndBefore, restTimerSince, setTimings } from '../../src/model/setTiming';
 
 describe('set flow', () => {
   it('Start set creates an empty row with the start time and no end', () => {
@@ -187,23 +187,36 @@ describe('defaultSetReps', () => {
 });
 
 describe('rest before the first set of an exercise', () => {
-  const sets = (...ends: (number | undefined)[]) =>
-    ends.map((endedAt, i) => ({
-      startedAt: i * 100,
-      ...(endedAt === undefined ? {} : { endedAt }),
-    }));
+  const ended = (startedAt: number, endedAt?: number) =>
+    endedAt === undefined ? { startedAt } : { startedAt, endedAt };
 
-  it('counts from the end of the previous exercise, skipping cardio and empty exercises', () => {
+  it('counts from the latest set before it in any exercise, whatever the order', () => {
     const exercises = [
-      { id: 'a', type: 'weights' as const, sets: sets(50, 150) },
-      { id: 'b', type: 'weights' as const, sets: [] },
+      { id: 'a', type: 'weights' as const, sets: [ended(0, 50), ended(400, 450)] },
       { id: 'c', type: 'cardio' as const },
-      { id: 'd', type: 'weights' as const, sets: sets() },
+      { id: 'b', type: 'weights' as const, sets: [ended(100, 150)] },
+      { id: 'd', type: 'weights' as const, sets: [ended(200, 250)] },
     ];
-    expect(previousExerciseEnd(exercises, 'd')).toBe(150);
-    expect(previousExerciseEnd(exercises, 'a')).toBeUndefined();
+    // d's first set started at 200: a's set ending at 450 came later, so b's (150) counts.
+    expect(lastEndBefore(exercises, 'd', 200)).toBe(150);
+    // b listed after a but done between a's sets (a superset or out of order).
+    expect(lastEndBefore(exercises, 'a', 400)).toBe(250);
+    expect(lastEndBefore(exercises, 'b', 100)).toBe(50);
+    expect(lastEndBefore(exercises, 'a', 0)).toBeUndefined();
     expect(setTimings([{ startedAt: 250, endedAt: 300 }], 150)[0]?.restMs).toBe(100);
-    // An earlier exercise logged later than this set: no rest rather than a negative one.
-    expect(setTimings([{ startedAt: 100 }], 150)[0]?.restMs).toBeUndefined();
+  });
+});
+
+describe('restTimerSince', () => {
+  const set = (endedAt: number, done = true) => ({ startedAt: endedAt - 10, endedAt, done });
+
+  it("counts from the exercise's own latest set while it's in progress", () => {
+    expect(restTimerSince({ sets: [set(100), set(300)] })).toBe(300);
+  });
+
+  it('none before the first set, while a set is open, or once the exercise is closed', () => {
+    expect(restTimerSince({ sets: [] })).toBeUndefined();
+    expect(restTimerSince({ sets: [set(100), { startedAt: 150 }] })).toBeUndefined();
+    expect(restTimerSince({ closed: true, sets: [set(100)] })).toBeUndefined();
   });
 });

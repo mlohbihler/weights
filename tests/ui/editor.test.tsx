@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from '@testing-library/preact';
+import { act, render, screen, waitFor, within } from '@testing-library/preact';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb } from '../../src/db/instance';
@@ -97,6 +97,78 @@ describe('editor', () => {
       expect(screen.getByRole('button', { name: '+ Add exercise' })).toBeTruthy();
     } finally {
       await ended.dispose({ save: false });
+    }
+  });
+
+  it('the next Start set shows the rest since the last set, ticking, without changing its name', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      const now = Date.now();
+      const loaded = toDraft({
+        ...workout,
+        exercises: [
+          {
+            id: 'e',
+            name: 'Squat',
+            type: 'weights',
+            unit: 'kg',
+            sets: [
+              {
+                startedAt: now - 70_000,
+                endedAt: now - 65_000,
+                segments: [{ reps: 5, weight: 100 }],
+              },
+            ],
+          },
+        ],
+      });
+      const open = { ...loaded, exercises: loaded.exercises.map((e) => ({ ...e, closed: false })) };
+      const timed = createEditor(await getDb(), open, { existing: true });
+      try {
+        render(<Editor editor={timed} />);
+        const start = screen.getByRole('button', { name: 'Start set 2' });
+        expect(start.textContent).toBe('Start set 21:05');
+        act(() => void vi.advanceTimersByTime(2000));
+        expect(start.textContent).toBe('Start set 21:07');
+      } finally {
+        await timed.dispose({ save: false });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('alternated exercises (a superset) each time their own rest', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      const now = Date.now();
+      const set = (endedAgo: number) => ({
+        startedAt: now - endedAgo - 5_000,
+        endedAt: now - endedAgo,
+        segments: [{ reps: 10, weight: 50 }],
+      });
+      const loaded = toDraft({
+        ...workout,
+        exercises: [
+          { id: 'a', name: 'Curl', type: 'weights', unit: 'kg', sets: [set(90_000)] },
+          { id: 'b', name: 'Pushdown', type: 'weights', unit: 'kg', sets: [set(30_000)] },
+          { id: 'c', name: 'Row', type: 'weights', unit: 'kg', sets: [] },
+        ],
+      });
+      const open = { ...loaded, exercises: loaded.exercises.map((e) => ({ ...e, closed: false })) };
+      const timed = createEditor(await getDb(), open, { existing: true });
+      try {
+        render(<Editor editor={timed} />);
+        const start = (name: string) =>
+          within(screen.getByRole('region', { name })).getByRole('button', { name: /^Start set/ });
+        expect(start('Curl').textContent).toBe('Start set 21:30');
+        expect(start('Pushdown').textContent).toBe('Start set 20:30');
+        expect(start('Row').textContent).toBe('Start set 1'); // not started: no timer
+      } finally {
+        await timed.dispose({ save: false });
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 

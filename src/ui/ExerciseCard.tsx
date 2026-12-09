@@ -25,7 +25,14 @@ import {
   removeSet,
 } from '../model/edit';
 import { parseAmount, parseReps } from '../model/parse';
-import { formatMs, previousExerciseEnd, setTimings, type SetTiming } from '../model/setTiming';
+import {
+  formatMs,
+  lastEndBefore,
+  REST_TIMER_MAX_MS,
+  restTimerSince,
+  setTimings,
+  type SetTiming,
+} from '../model/setTiming';
 import { clockTime } from '../model/time';
 import type { ExerciseName, Unit } from '../model/types';
 import { nameKey } from '../model/validate';
@@ -139,7 +146,13 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
     );
   }
 
-  const timings = setTimings(ex.sets, previousExerciseEnd(editor.draft.value.exercises, ex.id));
+  const first = ex.sets[0];
+  const timings = setTimings(
+    ex.sets,
+    first && lastEndBefore(editor.draft.value.exercises, ex.id, first.startedAt),
+  );
+  /** Rest timer on Start set: this exercise's own, while the workout is going. */
+  const restSince = editor.draft.value.endTime ? undefined : restTimerSince(ex);
 
   function remove() {
     const { draft, restore } = removeExercise(editor.draft.value, ex.id);
@@ -276,6 +289,7 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
         ) : (
           <button type="button" class="button start-set" onClick={() => void startNewSet()}>
             Start set {ex.sets.length + 1}
+            {restSince !== undefined && <RestTimer since={restSince} />}
           </button>
         )}
         {/* Not while a set is being entered or corrected: finish that first (one Done at a time). */}
@@ -621,4 +635,24 @@ function EditSetButton({
 /** After opening a set from the keyboard, put the cursor in its reps. */
 function focusSetReps(exerciseId: string, index: number) {
   focusLater(`[data-exercise-id="${exerciseId}"] input[aria-label="Set ${index + 1} reps"]`);
+}
+
+/**
+ * Time since the last set ended, ticking each second, on the Start set button. Hidden
+ * from screen readers so the button's name doesn't change every second; gone after
+ * REST_TIMER_MAX_MS.
+ */
+function RestTimer({ since }: { since: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  const elapsed = now - since;
+  if (elapsed < 0 || elapsed > REST_TIMER_MAX_MS) return null;
+  return (
+    <span class="rest-timer" aria-hidden="true">
+      {formatMs(elapsed)}
+    </span>
+  );
 }

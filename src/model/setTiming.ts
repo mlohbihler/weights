@@ -42,21 +42,47 @@ export function formatMs(ms: number): string {
 }
 
 /**
- * When the last set of the exercise before `exerciseId` ended: the nearest earlier weights
- * exercise with an ended set. Cardio has no timestamps, so it is skipped over.
+ * When the latest set of any other exercise that ended by `before` ended: the rest before
+ * an exercise's first set. Exercises can be done in any order, or alternated (supersets),
+ * so this looks at every exercise rather than the one listed before. Cardio has no
+ * timestamps, so it doesn't count.
  */
-export function previousExerciseEnd(
+export function lastEndBefore(
   exercises: readonly ({ id: string } & (
     { type: 'weights'; sets: readonly Timed[] } | { type: 'cardio' }
   ))[],
   exerciseId: string,
+  before: number,
 ): number | undefined {
-  const index = exercises.findIndex((e) => e.id === exerciseId);
-  for (let i = index - 1; i >= 0; i--) {
-    const e = exercises[i];
-    if (e?.type !== 'weights') continue;
-    const ends = e.sets.map((s) => s.endedAt).filter((t): t is number => t !== undefined);
-    if (ends.length > 0) return ends[ends.length - 1];
+  let last: number | undefined;
+  for (const e of exercises) {
+    if (e.id === exerciseId || e.type !== 'weights') continue;
+    for (const s of e.sets) {
+      if (
+        s.endedAt !== undefined &&
+        s.endedAt <= before &&
+        (last === undefined || s.endedAt > last)
+      ) {
+        last = s.endedAt;
+      }
+    }
   }
-  return undefined;
+  return last;
+}
+
+/** The rest timer stops showing this long after the last set (the user has moved on). */
+export const REST_TIMER_MAX_MS = 60 * 60 * 1000;
+
+/**
+ * When the rest timer on an exercise's Start set began: the end of its own latest set, if
+ * the exercise is in progress (open, with a finished latest set). Each exercise in
+ * progress has its own, so alternated exercises (supersets) each show their rest. None
+ * for an exercise not started yet, a closed one, or one with a set being entered.
+ */
+export function restTimerSince(e: {
+  closed?: boolean;
+  sets: readonly (Timed & { done?: boolean })[];
+}): number | undefined {
+  const latest = e.sets[e.sets.length - 1];
+  return !e.closed && latest?.done ? latest.endedAt : undefined;
 }
