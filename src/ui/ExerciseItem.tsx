@@ -5,6 +5,7 @@ import type { ExerciseName } from '../model/types';
 import { nameKey } from '../model/validate';
 import type { Editor } from '../state/editor';
 import { settings } from '../state/settings';
+import { AutoHeight } from './AutoHeight';
 import { CardioCard } from './CardioCard';
 import { ExerciseCard } from './ExerciseCard';
 
@@ -69,11 +70,14 @@ export function ExerciseItem({ editor, exercise, names, reloadNames }: Props) {
 
   return (
     <div data-exercise-id={exercise.id}>
-      {exercise.type === 'weights' ? (
-        <ExerciseCard {...cardProps} exercise={exercise} />
-      ) : (
-        <CardioCard {...cardProps} exercise={exercise} />
-      )}
+      {/* Opening, closing, sets collapsing and drops coming and going all ease in height. */}
+      <AutoHeight>
+        {exercise.type === 'weights' ? (
+          <ExerciseCard {...cardProps} exercise={exercise} />
+        ) : (
+          <CardioCard {...cardProps} exercise={exercise} />
+        )}
+      </AutoHeight>
     </div>
   );
 }
