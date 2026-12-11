@@ -232,6 +232,7 @@
   position: fixed;
   right: max(1rem, calc((100vw - 640px) / 2 + 1rem));
   bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  z-index: 2; /* above the sticky month titles */
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
