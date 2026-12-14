@@ -6,6 +6,7 @@ import {
   countWorkouts,
   deleteWorkout,
   findLastUse,
+  findMaxWeight,
   findPreviousWorkout,
   getWorkout,
   listWorkoutsPage,
@@ -120,22 +121,20 @@ describe('paging a large history', () => {
   });
 });
 
+/** A weights exercise with one set per entry of `weights` (each set's segment weights). */
+const press = (weights: number[][], unit: 'kg' | 'lb' = 'kg', name = 'Chest press'): Exercise => ({
+  id: crypto.randomUUID(),
+  name,
+  type: 'weights',
+  unit,
+  sets: weights.map((ws) => ({
+    startedAt: 0,
+    endedAt: 1,
+    segments: ws.map((weight) => ({ reps: 8, weight })),
+  })),
+});
+
 describe('findLastUse', () => {
-  const press = (
-    weights: number[][],
-    unit: 'kg' | 'lb' = 'kg',
-    name = 'Chest press',
-  ): Exercise => ({
-    id: crypto.randomUUID(),
-    name,
-    type: 'weights',
-    unit,
-    sets: weights.map((ws) => ({
-      startedAt: 0,
-      endedAt: 1,
-      segments: ws.map((weight) => ({ reps: 8, weight })),
-    })),
-  });
   const now: [string, string, string] = ['2026-11-27', '18:00', 'current'];
 
   it('finds the heaviest weight, drop segments included, in the most recent earlier workout', async () => {
@@ -189,6 +188,45 @@ describe('findLastUse', () => {
 
   it('returns undefined with no history', async () => {
     expect(await findLastUse(db, 'Chest press', now)).toBeUndefined();
+  });
+});
+
+describe('findMaxWeight', () => {
+  it('finds the heaviest weight in any workout, drops included, matching names case-insensitively', async () => {
+    await saveWorkout(db, workout('a', '2026-11-01', '18:00', [press([[100], [110, 140]])]));
+    await saveWorkout(
+      db,
+      workout('b', '2026-11-20', '18:00', [press([[120]], 'kg', 'CHEST press')]),
+    );
+    await saveWorkout(db, workout('c', '2026-12-04', '18:00', [press([[130]])]));
+    expect(await findMaxWeight(db, ' chest  Press ')).toEqual({ weight: 140, unit: 'kg' });
+  });
+
+  it('compares kg and lb by mass and keeps the unit it was logged in', async () => {
+    await saveWorkout(db, workout('a', '2026-11-01', '18:00', [press([[100]], 'kg')]));
+    await saveWorkout(db, workout('b', '2026-11-20', '18:00', [press([[225]], 'lb')]));
+    expect(await findMaxWeight(db, 'Chest press')).toEqual({ weight: 225, unit: 'lb' }); // 102 kg
+    await saveWorkout(db, workout('c', '2026-11-27', '18:00', [press([[105]], 'kg')]));
+    expect(await findMaxWeight(db, 'Chest press')).toEqual({ weight: 105, unit: 'kg' });
+  });
+
+  it('ignores other exercises, same-named cardio, and names with no sets', async () => {
+    await saveWorkout(
+      db,
+      workout('a', '2026-11-20', '18:00', [
+        press([]),
+        press([[999]], 'kg', 'Squat'),
+        {
+          id: 'c',
+          name: 'Chest press',
+          type: 'cardio',
+          metric: 'level',
+          intervals: [{ seconds: 60, value: 500 }],
+        },
+      ]),
+    );
+    expect(await findMaxWeight(db, 'Chest press')).toBeUndefined();
+    expect(await findMaxWeight(db, '')).toBeUndefined();
   });
 });
 

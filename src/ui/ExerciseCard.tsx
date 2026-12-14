@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
-import { findLastUse } from '../db/workouts';
+import { findLastUse, findMaxWeight, type MaxWeight } from '../db/workouts';
 import {
   applyLastUse,
   chooseUnit,
@@ -71,6 +71,27 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
   /** Earlier sets reopened for a correction (see SetRow's editable). */
   const [reopened, setReopened] = useState<ReadonlySet<string>>(new Set());
   const key = nameKey(ex.name);
+  const unstarted = ex.sets.length === 0;
+  /** The heaviest weight ever logged under this name, shown until the first set starts. */
+  const [max, setMax] = useState<{ key: string; value: MaxWeight } | null>(null);
+
+  useEffect(() => {
+    if (!key || !unstarted) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      getDb()
+        .then((db) => findMaxWeight(db, key))
+        .then((value) => {
+          if (live) setMax(value ? { key, value } : null);
+        })
+        .catch((e: unknown) => console.error('Max weight lookup failed', e));
+    }, LOOKUP_DELAY_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [key, unstarted]);
+  const shownMax = unstarted && max?.key === key ? max.value : undefined;
 
   const lookupKey = `${key}|${date}|${startTime}|${workoutId}`;
 
@@ -271,6 +292,12 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
             />
           ))}
         </ol>
+      )}
+
+      {shownMax && (
+        <p class="hint max-weight">
+          Max {shownMax.weight} {shownMax.unit}
+        </p>
       )}
 
       <div class="card-actions">

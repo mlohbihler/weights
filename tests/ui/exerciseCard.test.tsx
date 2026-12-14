@@ -311,6 +311,66 @@ describe('Start set', () => {
   });
 });
 
+describe('max weight', () => {
+  it('an unstarted exercise shows the heaviest weight ever logged for it, until a set starts', async () => {
+    const db = await getDb();
+    const bench = (id: string, date: string, weights: number[]) =>
+      saveWorkout(db, {
+        id,
+        date,
+        startTime: '18:00',
+        exercises: [
+          {
+            id: `x-${id}`,
+            name: 'Bench',
+            type: 'weights',
+            unit: 'kg',
+            sets: weights.map((weight) => ({
+              startedAt: 0,
+              endedAt: 1,
+              segments: [{ reps: 5, weight }],
+            })),
+          },
+        ],
+      });
+    await bench('old', '2026-10-01', [90, 102.5]);
+    await bench('prev', '2026-11-20', [95]);
+    editor = createEditor(
+      db,
+      {
+        id: 'w',
+        date: '2026-11-27',
+        startTime: '18:00',
+        endTime: '',
+        exercises: [{ id: 'e', name: 'bench', type: 'weights', unit: 'kg', sets: [] }],
+      },
+      { existing: false },
+    );
+    render(<Harness editor={editor} />);
+    expect(await screen.findByText('Max 102.5 kg')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Start set 1' }));
+    await waitFor(() => expect(sets()).toHaveLength(1));
+    expect(screen.queryByText(/^Max /)).toBeNull();
+  });
+
+  it('shows nothing for a name never logged', async () => {
+    editor = createEditor(
+      await getDb(),
+      {
+        id: 'w',
+        date: '2026-11-27',
+        startTime: '18:00',
+        endTime: '',
+        exercises: [{ id: 'e', name: 'Bench', type: 'weights', unit: 'kg', sets: [] }],
+      },
+      { existing: false },
+    );
+    render(<Harness editor={editor} />);
+    await new Promise((r) => setTimeout(r, 600));
+    expect(screen.queryByText(/^Max /)).toBeNull();
+  });
+});
+
 describe('Start set (same tick as the name change)', () => {
   it('uses the name just set, even before the card re-renders', async () => {
     const db = await getDb();

@@ -977,3 +977,8 @@ select:focus {
     border-color: CanvasText;
   }
 }
+/* "Max 120 kg" on an exercise with no sets yet */
+.max-weight {
+  margin-top: 0.6rem;
+  font-variant-numeric: tabular-nums;
+}

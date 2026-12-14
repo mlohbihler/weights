@@ -1,5 +1,5 @@
 import type { LastUse } from '../model/defaults';
-import type { WeightExercise, Workout, WorkoutData } from '../model/types';
+import type { Unit, WeightExercise, Workout, WorkoutData } from '../model/types';
 import { nameKey } from '../model/validate';
 import { applyNameChanges } from './names';
 import type { Db, WorkoutOrderKey } from './schema';
@@ -137,4 +137,42 @@ export async function findLastUse(
   }
   await tx.done;
   return found;
+}
+
+/** The heaviest weight ever logged for an exercise, in the unit it was logged in. */
+export interface MaxWeight {
+  weight: number;
+  unit: Unit;
+}
+
+const KG_PER_LB = 0.45359237;
+
+/**
+ * The heaviest weight in any saved workout for the weights exercise named `name`
+ * (matched case-insensitively), or undefined if it has never been logged. Weights in
+ * kg and lb are compared by mass; the winner keeps the unit it was logged in. Reads
+ * every workout, so the editor looks it up once per name, only for unstarted exercises.
+ */
+export async function findMaxWeight(db: Db, name: string): Promise<MaxWeight | undefined> {
+  const key = nameKey(name);
+  if (!key) return undefined;
+  let best: MaxWeight | undefined;
+  let bestKg = -Infinity;
+  let cursor = await db.transaction('workouts').store.openCursor();
+  while (cursor) {
+    for (const e of cursor.value.exercises) {
+      if (e.type !== 'weights' || nameKey(e.name) !== key) continue;
+      const toKg = e.unit === 'lb' ? KG_PER_LB : 1;
+      for (const set of e.sets) {
+        for (const seg of set.segments) {
+          if (seg.weight * toKg > bestKg) {
+            bestKg = seg.weight * toKg;
+            best = { weight: seg.weight, unit: e.unit };
+          }
+        }
+      }
+    }
+    cursor = await cursor.continue();
+  }
+  return best;
 }
