@@ -13,6 +13,13 @@ if (typeof window !== 'undefined') {
   const proto = window.HTMLDialogElement.prototype as HTMLDialogElement & {
     showModal?: () => void;
   };
+  // Pending close events are cancelled after each test: one firing after the test file's
+  // environment is torn down makes jsdom throw an unhandled error that fails the run.
+  const pendingCloses = new Set<ReturnType<typeof setTimeout>>();
+  afterEach(() => {
+    for (const t of pendingCloses) clearTimeout(t);
+    pendingCloses.clear();
+  });
   if (!proto.showModal) {
     proto.showModal = function (this: HTMLDialogElement) {
       this.setAttribute('open', '');
@@ -21,12 +28,12 @@ if (typeof window !== 'undefined') {
     proto.close = function (this: HTMLDialogElement) {
       if (!this.hasAttribute('open')) return;
       this.removeAttribute('open');
-      setTimeout(() => {
-        // Use the dialog's own window: if a test file ends before this fires, the global
-        // Event may already be another realm's, which jsdom rejects (an unhandled error).
+      const t = setTimeout(() => {
+        pendingCloses.delete(t);
         const view = this.ownerDocument.defaultView;
         if (view) this.dispatchEvent(new view.Event('close'));
       }, 0);
+      pendingCloses.add(t);
     };
   }
 
