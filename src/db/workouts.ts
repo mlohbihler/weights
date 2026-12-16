@@ -102,7 +102,7 @@ export async function findPreviousWorkout(
 
 /**
  * How an exercise was done in the most recent workout before `before` that has at least
- * one set of it: its unit, and the heaviest weight in that unit. Exercises are matched by
+ * one set of it: its unit, and the heaviest and starting weights in that unit. Exercises are matched by
  * name, case-insensitively; cardio exercises with the same name are ignored. If the
  * exercise appears more than once in that workout, the last appearance decides the unit.
  * Walks back through the history newest first and stops at the first match, so it
@@ -130,7 +130,8 @@ export async function findLastUse(
       const weights = uses
         .filter((e) => e.unit === unit)
         .flatMap((e) => e.sets.flatMap((set) => set.segments.map((seg) => seg.weight)));
-      found = { unit, maxWeight: Math.max(...weights) };
+      // Sets and segments are in the order they were done, so the first is the start.
+      found = { unit, maxWeight: Math.max(...weights), startWeight: weights[0] ?? 0 };
     } else {
       cursor = await cursor.continue();
     }

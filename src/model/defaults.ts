@@ -8,6 +8,8 @@ export interface LastUse {
   unit: Unit;
   /** The heaviest weight used, in that unit. */
   maxWeight: number;
+  /** The weight its first set started at (before any drops), in that unit. */
+  startWeight: number;
 }
 
 /**

@@ -143,7 +143,11 @@ describe('findLastUse', () => {
       db,
       workout('last', '2026-11-20', '18:00', [press([[100], [120, 110], [115]])]),
     );
-    expect(await findLastUse(db, 'chest PRESS', now)).toEqual({ maxWeight: 120, unit: 'kg' });
+    expect(await findLastUse(db, 'chest PRESS', now)).toEqual({
+      maxWeight: 120,
+      startWeight: 100,
+      unit: 'kg',
+    });
   });
 
   it('uses workout order, not save order, and ignores the current and later workouts', async () => {
@@ -151,7 +155,11 @@ describe('findLastUse', () => {
     await saveWorkout(db, workout('older', '2026-11-01', '18:00', [press([[90]])]), 3); // edited later
     await saveWorkout(db, workout('current', '2026-11-27', '18:00', [press([[200]])]), 4);
     await saveWorkout(db, workout('future', '2026-12-04', '18:00', [press([[300]])]), 5);
-    expect(await findLastUse(db, 'Chest press', now)).toEqual({ maxWeight: 100, unit: 'kg' });
+    expect(await findLastUse(db, 'Chest press', now)).toEqual({
+      maxWeight: 100,
+      startWeight: 100,
+      unit: 'kg',
+    });
   });
 
   it('skips workouts where the exercise has no sets, and same-named cardio', async () => {
@@ -170,7 +178,11 @@ describe('findLastUse', () => {
         press([[999]], 'kg', 'Squat'),
       ]),
     );
-    expect(await findLastUse(db, 'Chest press', now)).toEqual({ maxWeight: 95, unit: 'lb' });
+    expect(await findLastUse(db, 'Chest press', now)).toEqual({
+      maxWeight: 95,
+      startWeight: 95,
+      unit: 'lb',
+    });
   });
 
   it('takes the unit from the last use, and the max in that unit', async () => {
@@ -178,12 +190,19 @@ describe('findLastUse', () => {
       db,
       workout('w', '2026-11-20', '18:00', [press([[300]], 'lb'), press([[100]], 'kg')]),
     );
-    expect(await findLastUse(db, 'Chest press', now)).toEqual({ unit: 'kg', maxWeight: 100 });
+    expect(await findLastUse(db, 'Chest press', now)).toEqual({
+      unit: 'kg',
+      maxWeight: 100,
+      startWeight: 100,
+    });
   });
 
   it('takes the max across the exercise appearing twice in one workout', async () => {
     await saveWorkout(db, workout('w', '2026-11-20', '18:00', [press([[100]]), press([[105]])]));
-    expect(await findLastUse(db, 'Chest press', now)).toMatchObject({ maxWeight: 105 });
+    expect(await findLastUse(db, 'Chest press', now)).toMatchObject({
+      maxWeight: 105,
+      startWeight: 100,
+    });
   });
 
   it('returns undefined with no history', async () => {

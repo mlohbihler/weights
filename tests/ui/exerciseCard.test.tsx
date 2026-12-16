@@ -312,7 +312,7 @@ describe('Start set', () => {
 });
 
 describe('max weight', () => {
-  it('an unstarted exercise shows the heaviest weight ever logged for it, until a set starts', async () => {
+  it('an unstarted exercise shows its max ever and last starting weight, until a set starts', async () => {
     const db = await getDb();
     const bench = (id: string, date: string, weights: number[]) =>
       saveWorkout(db, {
@@ -334,7 +334,7 @@ describe('max weight', () => {
         ],
       });
     await bench('old', '2026-10-01', [90, 102.5]);
-    await bench('prev', '2026-11-20', [95]);
+    await bench('prev', '2026-11-20', [85, 95]);
     editor = createEditor(
       db,
       {
@@ -348,9 +348,10 @@ describe('max weight', () => {
     );
     render(<Harness editor={editor} />);
     expect(await screen.findByText('Max 102.5 kg')).toBeTruthy();
+    expect(screen.getByText('Last 85 kg')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Start set 1' }));
     await waitFor(() => expect(sets()).toHaveLength(1));
-    expect(screen.queryByText(/^Max /)).toBeNull();
+    expect(screen.queryByText(/^(Max|Last) /)).toBeNull();
   });
 
   it('shows nothing for a name never logged', async () => {
@@ -367,7 +368,7 @@ describe('max weight', () => {
     );
     render(<Harness editor={editor} />);
     await new Promise((r) => setTimeout(r, 600));
-    expect(screen.queryByText(/^Max /)).toBeNull();
+    expect(screen.queryByText(/^(Max|Last) /)).toBeNull();
   });
 });
 

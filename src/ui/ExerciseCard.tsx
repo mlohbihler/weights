@@ -72,27 +72,6 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
   const [reopened, setReopened] = useState<ReadonlySet<string>>(new Set());
   const key = nameKey(ex.name);
   const unstarted = ex.sets.length === 0;
-  /** The heaviest weight ever logged under this name, shown until the first set starts. */
-  const [max, setMax] = useState<{ key: string; value: MaxWeight } | null>(null);
-
-  useEffect(() => {
-    if (!key || !unstarted) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      getDb()
-        .then((db) => findMaxWeight(db, key))
-        .then((value) => {
-          if (live) setMax(value ? { key, value } : null);
-        })
-        .catch((e: unknown) => console.error('Max weight lookup failed', e));
-    }, LOOKUP_DELAY_MS);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [key, unstarted]);
-  const shownMax = unstarted && max?.key === key ? max.value : undefined;
-
   const lookupKey = `${key}|${date}|${startTime}|${workoutId}`;
 
   /**
@@ -137,6 +116,28 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
     };
     // lastUse is keyed by lookupKey, which covers everything it reads.
   }, [lookupKey, editor, ex.id]);
+
+  /** Past weights under this name, shown until the first set starts. */
+  const [history, setHistory] = useState<{ key: string; max?: MaxWeight; last?: LastUse } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!key || !unstarted) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      // Together, so the line appears once, complete.
+      Promise.all([getDb().then((db) => findMaxWeight(db, key)), lastUse()])
+        .then(([max, last]) => {
+          if (live) setHistory({ key: lookupKey, max, last });
+        })
+        .catch((e: unknown) => console.error('Max weight lookup failed', e));
+    }, LOOKUP_DELAY_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [lookupKey, unstarted]);
+  const shown = unstarted && history?.key === lookupKey ? history : undefined;
 
   /**
    * Start set: records the start time at the tap, then (after the last-use lookup, which is
@@ -294,9 +295,18 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
         </ol>
       )}
 
-      {shownMax && (
-        <p class="hint max-weight">
-          Max {shownMax.weight} {shownMax.unit}
+      {shown && (shown.max || shown.last) && (
+        <p class="hint past-weights">
+          {shown.max && (
+            <span>
+              Max {shown.max.weight} {shown.max.unit}
+            </span>
+          )}
+          {shown.last && (
+            <span>
+              Last {shown.last.startWeight} {shown.last.unit}
+            </span>
+          )}
         </p>
       )}
 

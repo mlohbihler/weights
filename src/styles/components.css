@@ -977,8 +977,11 @@ select:focus {
     border-color: CanvasText;
   }
 }
-/* "Max 120 kg" on an exercise with no sets yet */
-.max-weight {
+/* "Max 120 kg  Last 100 kg" on an exercise with no sets yet */
+.past-weights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
   margin-top: 0.6rem;
   font-variant-numeric: tabular-nums;
 }

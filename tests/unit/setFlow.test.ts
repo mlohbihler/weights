@@ -46,7 +46,7 @@ describe('defaultSetWeight', () => {
     unit,
     sets,
   });
-  const last = { maxWeight: 120, unit: 'kg' as const };
+  const last = { maxWeight: 120, startWeight: 100, unit: 'kg' as const };
 
   it('first set: the heaviest weight from the last workout with the exercise', () => {
     expect(defaultSetWeight(exercise([]), last)).toBe('120');
@@ -76,7 +76,7 @@ describe('applyLastUse (unit default)', () => {
     unit: 'kg',
     sets: [],
   });
-  const lastLb = { unit: 'lb' as const, maxWeight: 225 };
+  const lastLb = { unit: 'lb' as const, maxWeight: 225, startWeight: 200 };
 
   it('uses the unit from the last use', () => {
     expect(applyLastUse(fresh(), lastLb, 'kg').unit).toBe('lb');
@@ -88,7 +88,7 @@ describe('applyLastUse (unit default)', () => {
 
   it('returns the same object when nothing changes', () => {
     const e = fresh();
-    expect(applyLastUse(e, { unit: 'kg', maxWeight: 1 }, 'lb')).toBe(e);
+    expect(applyLastUse(e, { unit: 'kg', maxWeight: 1, startWeight: 1 }, 'lb')).toBe(e);
   });
 
   it('never overrides a unit the user chose', () => {
