@@ -80,8 +80,8 @@ describe('editor', () => {
     settings.value = { ...DEFAULT_SETTINGS, defaultUnit: 'lb' };
     render(<Editor editor={editor} />);
     await userEvent.click(screen.getByRole('button', { name: '+ Add exercise' }));
-    const units = screen.getAllByRole<HTMLSelectElement>('combobox', { name: 'Unit' });
-    expect(units.map((u) => u.value)).toEqual(['kg', 'lb']);
+    // Only the new exercise is open; the one not started yet is a single line.
+    expect(screen.getByRole('combobox', { name: 'Unit' })).toHaveProperty('value', 'lb');
   });
 
   it('an ended workout has no + Add exercise until it is resumed', async () => {

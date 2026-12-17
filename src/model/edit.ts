@@ -14,6 +14,7 @@ import type {
 } from './draft';
 import { parseAmount, parseReps } from './parse';
 import type { ExerciseType, Unit } from './types';
+import { nameKey } from './validate';
 import {
   newCardioExercise,
   newInterval,
@@ -117,6 +118,42 @@ export function editSegment(
   });
 }
 
+/** Another exercise in the workout with this one's name, if any. A workout has each only once. */
+export function findSameName(d: WorkoutDraft, exerciseId: string): ExerciseDraft | undefined {
+  const key = nameKey(d.exercises.find((e) => e.id === exerciseId)?.name ?? '');
+  return key ? d.exercises.find((e) => e.id !== exerciseId && nameKey(e.name) === key) : undefined;
+}
+
+/**
+ * Called when the user finishes naming an exercise. If the workout already has one with
+ * that name, undoes the duplicate and returns the existing one: a new exercise with
+ * nothing in it is removed; one that already had a name or has entries goes back to
+ * `previousName`, so nothing is lost. Returns null if the name is fine, or wasn't changed.
+ */
+export function resolveDuplicate(
+  d: WorkoutDraft,
+  exerciseId: string,
+  previousName: string,
+): { draft: WorkoutDraft; existing: ExerciseDraft; removed: boolean } | null {
+  const exercise = d.exercises.find((e) => e.id === exerciseId);
+  const existing = findSameName(d, exerciseId);
+  if (!exercise || !existing || nameKey(exercise.name) === nameKey(previousName)) return null;
+  const removed = !nameKey(previousName) && isFresh(exercise);
+  return {
+    draft: removed
+      ? removeExercise(d, exerciseId).draft
+      : mapExercise(d, exerciseId, (e) => ({ ...e, name: previousName })),
+    existing,
+    removed,
+  };
+}
+
+/** An untouched exercise needn't come back if its name has been added again meanwhile. */
+function isReplaced(d: WorkoutDraft, removed: ExerciseDraft): boolean {
+  const key = nameKey(removed.name);
+  return key !== '' && isFresh(removed) && d.exercises.some((e) => nameKey(e.name) === key);
+}
+
 export function removeExercise(d: WorkoutDraft, exerciseId: string): Removal {
   const index = d.exercises.findIndex((e) => e.id === exerciseId);
   const removed = d.exercises[index];
@@ -124,7 +161,7 @@ export function removeExercise(d: WorkoutDraft, exerciseId: string): Removal {
   return {
     draft: { ...d, exercises: d.exercises.filter((e) => e.id !== exerciseId) },
     restore: (c) =>
-      c.exercises.some((e) => e.id === exerciseId)
+      c.exercises.some((e) => e.id === exerciseId) || isReplaced(c, removed)
         ? c
         : { ...c, exercises: insertAt(c.exercises, Math.min(index, c.exercises.length), removed) },
   };
@@ -260,7 +297,7 @@ export function removeCopies(d: WorkoutDraft): Removal {
       let exercises = c.exercises;
       // In ascending order, so each lands where it was relative to the ones before it.
       for (const { exercise, index } of removed) {
-        if (exercises.some((e) => e.id === exercise.id)) continue;
+        if (exercises.some((e) => e.id === exercise.id) || isReplaced(c, exercise)) continue;
         exercises = insertAt(exercises, Math.min(index, exercises.length), exercise);
       }
       return exercises === c.exercises ? c : { ...c, exercises };
@@ -270,7 +307,7 @@ export function removeCopies(d: WorkoutDraft): Removal {
 
 /**
  * Switches an exercise between weights and cardio, keeping its id, name and whether it is
- * a copy. Only for fresh exercises (see isFresh); otherwise returns it unchanged, so
+ * a copy or closed. Only for fresh exercises (see isFresh); otherwise returns it unchanged, so
  * entered data is never thrown away. `chosen` marks a switch the user made (rather than a
  * default).
  */
@@ -288,6 +325,7 @@ export function changeType(
     id: e.id,
     ...(chosen || e.typeChosen ? { typeChosen: true } : {}),
     ...(e.planned ? { planned: true } : {}),
+    ...(e.closed ? { closed: true } : {}),
   };
 }
 

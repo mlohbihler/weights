@@ -59,9 +59,18 @@ interface Props {
   onNamesOpen: () => void;
   /** A known name was picked from the suggestions. */
   onPickName: (name: ExerciseName) => void;
+  /** The user finished editing the name, which was `previous` before. */
+  onCommitName: (previous: string) => void;
 }
 
-export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickName }: Props) {
+export function ExerciseCard({
+  editor,
+  exercise: ex,
+  names,
+  onNamesOpen,
+  onPickName,
+  onCommitName,
+}: Props) {
   const { id: workoutId, date, startTime } = editor.draft.value;
   /**
    * The last-use lookup for the current name and workout position, keyed so a stale
@@ -200,7 +209,7 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
     return (
       <ClosedExercise
         name={ex.name}
-        summary={`${ex.sets.length} set${ex.sets.length === 1 ? '' : 's'}`}
+        summary={unstarted ? undefined : `${ex.sets.length} set${ex.sets.length === 1 ? '' : 's'}`}
         onOpen={() => {
           editor.update((d) => openExercise(d, ex.id));
           focusLater(`[data-exercise-id="${ex.id}"] .start-set`);
@@ -245,6 +254,7 @@ export function ExerciseCard({ editor, exercise: ex, names, onNamesOpen, onPickN
             editor.update((d) => mapWeightExercise(d, ex.id, (x) => ({ ...x, name })))
           }
           onPick={onPickName}
+          onCommit={onCommitName}
         />
         <select
           class="unit-select"

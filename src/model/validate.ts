@@ -114,8 +114,8 @@ function exerciseToDraft(e: Exercise): ExerciseDraft {
       // A saved exercise's type and unit were already decided; defaults must not change them.
       unitChosen: true,
       typeChosen: true,
-      // A saved workout opens as a summary: logged exercises closed, their sets finished.
-      ...(e.sets.length > 0 ? { closed: true } : {}),
+      // A saved workout opens as a summary: exercises closed, their sets finished.
+      closed: true,
       sets: e.sets.map((set) => ({
         id: newId(),
         startedAt: set.startedAt,
@@ -136,7 +136,7 @@ function exerciseToDraft(e: Exercise): ExerciseDraft {
     type: 'cardio',
     metric: e.metric,
     typeChosen: true,
-    ...(e.intervals.length > 0 ? { closed: true } : {}),
+    closed: true,
     intervals: e.intervals.map((i) => ({
       id: newId(),
       duration: formatDuration(i.seconds),

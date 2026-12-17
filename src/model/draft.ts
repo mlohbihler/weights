@@ -1,5 +1,6 @@
 import type { CardioMetric, Exercise, Unit, WorkoutData } from './types';
 import { localDate, localTime } from './time';
+import { nameKey } from './validate';
 
 /**
  * What the editor holds while the user types. Fields are raw strings so half-typed
@@ -48,7 +49,7 @@ export interface WeightExerciseDraft {
    * New workout and leaving again stores nothing (see toPersistable).
    */
   planned?: boolean;
-  /** Closed with Done: shown as a compact summary until tapped. Screen state only. */
+  /** Closed with Done, or not started yet: a compact summary until tapped. Screen state only. */
   closed?: boolean;
   sets: SetDraft[];
 }
@@ -94,9 +95,10 @@ export function newWorkoutDraft(now: Date): WorkoutDraft {
 }
 
 /**
- * Starts a new workout with the exercises of the one before it, in the same order, on the
- * assumption that the workout will be the same: names, types and units, but no sets. The
- * copies are marked `planned`. Their type and unit aren't marked as chosen, so renaming a
+ * Starts a new workout with the exercises of the one before it, in the order they were
+ * started (see inStartedOrder), on the assumption that the workout will be the same:
+ * names, types and units, but no sets. Each name is copied once. The
+ * copies are marked `planned`, and closed to one line until they're opened. Their type and unit aren't marked as chosen, so renaming a
  * copy picks up the new name's defaults just as typing it would.
  */
 export function copyExercisesFrom(
@@ -104,13 +106,39 @@ export function copyExercisesFrom(
   previous: Pick<WorkoutData, 'date' | 'exercises'> | undefined,
 ): WorkoutDraft {
   if (!previous || previous.exercises.length === 0) return draft;
-  return { ...draft, exercises: previous.exercises.map(planExercise), copiedFrom: previous.date };
+  return {
+    ...draft,
+    exercises: inStartedOrder(previous.exercises)
+      .filter((e, i, all) => all.findIndex((x) => nameKey(x.name) === nameKey(e.name)) === i)
+      .map(planExercise),
+    copiedFrom: previous.date,
+  };
+}
+
+/**
+ * Exercises ordered by when their first set was started. Cardio and exercises without
+ * sets have no start time, so they keep their places in the list (a cardio warm-up stays
+ * first) and the others are sorted among the places left.
+ */
+function inStartedOrder(exercises: readonly Exercise[]): Exercise[] {
+  const startOf = (e: Exercise) =>
+    e.type === 'weights' && e.sets.length > 0
+      ? Math.min(...e.sets.map((s) => s.startedAt))
+      : undefined;
+  const started = exercises
+    .flatMap((exercise) => {
+      const at = startOf(exercise);
+      return at === undefined ? [] : [{ exercise, at }];
+    })
+    .sort((a, b) => a.at - b.at);
+  let next = 0;
+  return exercises.map((e) => (startOf(e) === undefined ? e : (started[next++]?.exercise ?? e)));
 }
 
 function planExercise(e: Exercise): ExerciseDraft {
   return e.type === 'weights'
-    ? { ...newWeightExercise(e.unit, e.name), planned: true }
-    : { ...newCardioExercise(e.name), metric: e.metric, planned: true };
+    ? { ...newWeightExercise(e.unit, e.name), planned: true, closed: true }
+    : { ...newCardioExercise(e.name), metric: e.metric, planned: true, closed: true };
 }
 
 export function newSegment(reps = '', weight = ''): SegmentDraft {

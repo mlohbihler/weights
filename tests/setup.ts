@@ -37,6 +37,11 @@ if (typeof window !== 'undefined') {
     };
   }
 
+  // jsdom has no layout, so no scrolling or media queries.
+  Element.prototype.scrollIntoView ??= () => {};
+  window.matchMedia ??= (media: string) =>
+    Object.assign(new EventTarget(), { matches: false, media }) as MediaQueryList;
+
   // jsdom has no IntersectionObserver; nothing in the tests depends on it firing.
   if (!('IntersectionObserver' in window)) {
     Object.assign(window, {

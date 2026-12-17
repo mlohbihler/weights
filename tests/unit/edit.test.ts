@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { WorkoutDraft } from '../../src/model/draft';
+import type { ExerciseDraft, SetDraft, WorkoutDraft } from '../../src/model/draft';
 import {
   copyExercisesFrom,
   newCardioExercise,
@@ -25,6 +25,7 @@ import {
   removeExercise,
   removeSegment,
   removeSet,
+  resolveDuplicate,
 } from '../../src/model/edit';
 
 function base(): WorkoutDraft {
@@ -248,5 +249,47 @@ describe('finishSet', () => {
     const entered = { ...startSet(1000, '100', '8'), id: 's', endedAt: 2000 };
     expect(finishSet(entered, 5000)).toMatchObject({ endedAt: 2000, done: true });
     expect(finishSet({ ...startSet(1000, '100'), id: 's' }, 5000)).toBeNull();
+  });
+});
+
+describe('resolveDuplicate', () => {
+  const named = (id: string, name: string, sets: SetDraft[] = []): ExerciseDraft => ({
+    ...newWeightExercise('kg', name),
+    id,
+    sets,
+  });
+  const workout = (...exercises: ExerciseDraft[]): WorkoutDraft => ({
+    id: 'w',
+    date: '2026-12-16',
+    startTime: '18:00',
+    endTime: '',
+    exercises,
+  });
+  const names = (d?: WorkoutDraft) => d?.exercises.map((e) => e.name);
+
+  it('removes a new, empty exercise', () => {
+    const r = resolveDuplicate(workout(named('a', 'Row'), named('b', ' row ')), 'b', '');
+    expect(r).toMatchObject({ removed: true, existing: { id: 'a' } });
+    expect(names(r?.draft)).toEqual(['Row']);
+  });
+
+  it('never removes one with sets or an earlier name: the old name comes back', () => {
+    const withSets = workout(named('a', 'Row'), named('b', 'Row', [startSet(1)]));
+    expect(names(resolveDuplicate(withSets, 'b', '')?.draft)).toEqual(['Row', '']);
+    const renamed = workout(named('a', 'Row'), named('b', 'Row'));
+    expect(names(resolveDuplicate(renamed, 'b', 'Curl')?.draft)).toEqual(['Row', 'Curl']);
+  });
+
+  it('allows unique and empty names, and leaves an unchanged name alone', () => {
+    const d = workout(named('a', 'Row'), named('b', 'Row'), named('c', ''), named('d', ''));
+    expect(resolveDuplicate(d, 'b', 'Row')).toBeNull(); // saved before duplicates were stopped
+    expect(resolveDuplicate(d, 'c', 'Curl')).toBeNull();
+    expect(resolveDuplicate(workout(named('a', 'Row'), named('b', 'Rows')), 'b', '')).toBeNull();
+  });
+
+  it('Undo of a removal does not bring back an untouched exercise added again since', () => {
+    const { draft, restore } = removeExercise(workout(named('a', 'Row')), 'a');
+    expect(names(restore(draft))).toEqual(['Row']);
+    expect(names(restore({ ...draft, exercises: [named('b', 'Row')] }))).toEqual(['Row']);
   });
 });

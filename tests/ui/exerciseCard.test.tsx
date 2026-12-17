@@ -564,7 +564,7 @@ describe('Done', () => {
     expect(within(card()).getByRole('button', { name: 'Done' })).toBeTruthy();
   });
 
-  it('a saved workout opens with its logged exercises closed', async () => {
+  it('a saved workout opens with its exercises closed; one not started is a single line', async () => {
     const draft = toDraft({
       id: 'w',
       date: '2026-11-27',
@@ -585,12 +585,11 @@ describe('Done', () => {
     expect(within(card()).getByRole('button', { name: /^Chest press/ }).textContent).toBe(
       'Chest press1 setEdit',
     );
-    // Nothing logged yet: still open.
-    expect(
-      within(screen.getByRole('region', { name: 'Bike' })).getByRole('button', {
-        name: '+ Interval',
-      }),
-    ).toBeTruthy();
+    // Nothing logged yet: one line, which opens when pressed.
+    const bike = () => screen.getByRole('region', { name: 'Bike' });
+    expect(bike().textContent).toBe('BikeOpen');
+    await userEvent.click(within(bike()).getByRole('button', { name: /^Bike/ }));
+    expect(within(bike()).getByRole('button', { name: '+ Interval' })).toBeTruthy();
   });
 });
 

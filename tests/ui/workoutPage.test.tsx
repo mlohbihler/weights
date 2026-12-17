@@ -72,10 +72,7 @@ describe('WorkoutPage', () => {
     const { rerender, unmount } = render(<WorkoutPage id="missing" />);
     expect(await screen.findByText('Workout not found')).toBeTruthy();
     rerender(<WorkoutPage id="w1" />);
-    expect(await screen.findByRole('combobox', { name: 'Exercise name' })).toHaveProperty(
-      'value',
-      'Squat',
-    );
+    expect(await screen.findByRole('region', { name: 'Squat' })).toBeTruthy();
     expect(screen.queryByText('Workout not found')).toBeNull();
     unmount();
   });
@@ -127,8 +124,20 @@ describe('a new workout', () => {
       },
     ],
   };
-  const nameFields = () =>
-    screen.getAllByRole<HTMLInputElement>('combobox', { name: 'Exercise name' });
+  /** The exercises' names, whether open or closed. */
+  const exerciseNames = () =>
+    [...document.querySelectorAll('section.exercise-card')].map((s) =>
+      s.getAttribute('aria-label'),
+    );
+  /** The name field of the only open exercise. */
+  const nameField = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Exercise name' });
+  const card = (name: string) => screen.getByRole('region', { name });
+  /** Copies start as a single line; pressing one opens it. */
+  const openCard = async (name: string) => {
+    await userEvent.click(within(card(name)).getByRole('button', { name: /Open$/ }));
+    // Focus moves to its main button on the next frame; let that happen before typing.
+    await waitFor(() => expect(document.activeElement?.className).toContain('start-set'));
+  };
   /** Longer than the autosave delay, so a save would have happened. */
   const pastAutosave = () => new Promise((r) => setTimeout(r, 400));
 
@@ -142,9 +151,10 @@ describe('a new workout', () => {
 
   it("starts with the last workout's exercises, saving nothing until a set starts", async () => {
     const { unmount } = await openNew();
-    expect(nameFields().map((f) => f.value)).toEqual(['Squat', 'Bike', 'Curl']);
-    const units = screen.getAllByRole<HTMLSelectElement>('combobox', { name: 'Unit' });
-    expect(units.map((u) => u.value)).toEqual(['kg', 'lb']);
+    expect(exerciseNames()).toEqual(['Squat', 'Bike', 'Curl']);
+    // Each is a single line until it's pressed, with no rows (cardio has a blank interval).
+    expect(card('Bike').textContent).toBe('BikeOpen');
+    expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.getByText('Start a set to begin the workout.')).toBeTruthy();
 
     // An edit that isn't an entry (here the start time) still stores nothing.
@@ -153,7 +163,10 @@ describe('a new workout', () => {
     expect(await countWorkouts(await getDb())).toBe(1);
     expect(location.hash).toBe('#/workout/new');
 
-    const squat = screen.getByRole('region', { name: 'Squat' });
+    await openCard('Curl');
+    expect(screen.getByRole('combobox', { name: 'Unit' })).toHaveProperty('value', 'lb');
+    await openCard('Squat');
+    const squat = card('Squat');
     await userEvent.click(within(squat).getByRole('button', { name: 'Start set 1' }));
     await waitFor(() => expect(location.hash).not.toBe('#/workout/new'), { timeout: 2000 });
     const saved = await getWorkout(await getDb(), location.hash.split('/')[2] ?? '');
@@ -167,13 +180,13 @@ describe('a new workout', () => {
   it('Clear removes the copies, with Undo', async () => {
     const { unmount } = await openNew();
     await userEvent.click(screen.getByRole('button', { name: 'Clear copied exercises' }));
-    expect(screen.queryAllByRole('combobox', { name: 'Exercise name' })).toHaveLength(0);
+    expect(exerciseNames()).toEqual([]);
     expect(screen.queryByText(/Exercises from your last workout/)).toBeNull();
     expect(screen.getByText('Add an exercise to start the workout.')).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ Add exercise' }));
 
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(nameFields().map((f) => f.value)).toEqual(['Squat', 'Bike', 'Curl']);
+    expect(exerciseNames()).toEqual(['Squat', 'Bike', 'Curl']);
     expect(screen.getByText('Exercises from your last workout (Wed, Nov 25).')).toBeTruthy();
     await pastAutosave();
     expect(await countWorkouts(await getDb())).toBe(1);
@@ -181,22 +194,67 @@ describe('a new workout', () => {
   });
 
   it("a renamed copy takes the new name's type, and still isn't saved on its own", async () => {
+    const rower = { id: 'r', name: 'Rower', type: 'cardio' as const, metric: 'level' as const };
+    await saveWorkout(await getDb(), {
+      ...last,
+      id: 'older',
+      date: '2026-11-01',
+      exercises: [{ ...rower, intervals: [{ seconds: 60, value: 5 }] }],
+    });
     const { unmount } = await openNew();
-    const [first] = nameFields();
-    if (!first) throw new Error('no copies');
+    await openCard('Squat');
+    const first = nameField();
     await userEvent.clear(first);
-    await userEvent.type(first, 'Bike');
+    await userEvent.type(first, 'Rower');
     await userEvent.keyboard('{Escape}');
     await waitFor(() => {
-      const [renamed] = screen.getAllByRole('region', { name: 'Bike' });
+      const [renamed] = screen.getAllByRole('region', { name: 'Rower' });
       expect(renamed && within(renamed).getByRole('radio', { name: 'Cardio' })).toHaveProperty(
         'checked',
         true,
       );
     });
     await pastAutosave();
-    expect(await countWorkouts(await getDb())).toBe(1);
+    expect(await countWorkouts(await getDb())).toBe(2);
     expect(location.hash).toBe('#/workout/new');
+    unmount();
+  });
+
+  it('adding an exercise that is already there goes to it instead', async () => {
+    const { unmount } = await openNew();
+    const scrolled: (string | undefined)[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.dataset.exerciseId);
+    };
+    const bike = screen.getByRole('region', { name: 'Bike' });
+    const bikeId = bike.closest<HTMLElement>('[data-exercise-id]')?.dataset.exerciseId;
+
+    // Typed, in different case, then Enter.
+    await userEvent.click(screen.getByRole('button', { name: '+ Add exercise' }));
+    await userEvent.type(nameField(), 'bike{Enter}');
+    expect(exerciseNames()).toEqual(['Squat', 'Bike', 'Curl']);
+    await waitFor(() => expect(scrolled).toEqual([bikeId]));
+
+    // Picked from the suggestions.
+    await userEvent.click(screen.getByRole('button', { name: '+ Add exercise' }));
+    await userEvent.type(nameField(), 'bik');
+    await userEvent.click(await screen.findByRole('option', { name: /Bike/ }));
+    expect(exerciseNames()).toEqual(['Squat', 'Bike', 'Curl']);
+    await waitFor(() => expect(scrolled).toEqual([bikeId, bikeId]));
+    Element.prototype.scrollIntoView = original;
+    unmount();
+  });
+
+  it('renaming an exercise to one that is already there puts its name back', async () => {
+    const { unmount } = await openNew();
+    await openCard('Curl');
+    const curl = nameField();
+    await userEvent.clear(curl);
+    await userEvent.type(curl, 'Squat');
+    await userEvent.tab();
+    expect(exerciseNames()).toEqual(['Squat', 'Bike', 'Curl']);
+    expect(screen.getByText('Squat is already in this workout')).toBeTruthy();
     unmount();
   });
 

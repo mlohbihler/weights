@@ -10,6 +10,11 @@ interface Props {
   onInput: (value: string) => void;
   /** Called after a suggestion is picked (onInput has already been called with its name). */
   onPick?: (name: ExerciseName) => void;
+  /**
+   * Called when the user finishes with the field (leaves it, picks, or presses Enter), with
+   * the value it had when they entered it.
+   */
+  onCommit?: (previous: string) => void;
   /** Called when the list opens, e.g. to refresh `names`. */
   onOpen?: () => void;
   placeholder?: string;
@@ -24,11 +29,13 @@ interface Props {
  * closes. Picking with the mouse/finger uses pointerdown so the field doesn't lose focus.
  */
 export function Combobox(props: Props) {
-  const { value, names, onInput, onPick, onOpen, placeholder, label } = props;
+  const { value, names, onInput, onPick, onCommit, onOpen, placeholder, label } = props;
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const input = useRef<HTMLInputElement>(null);
+  /** The value when the field got focus. */
+  const before = useRef(value);
 
   const options = useMemo(() => {
     const found = filterNames(names, value);
@@ -71,6 +78,7 @@ export function Combobox(props: Props) {
           pick(option);
         } else {
           setOpen(false);
+          onCommit?.(before.current);
         }
         break;
       }
@@ -101,11 +109,16 @@ export function Combobox(props: Props) {
         class="exercise-name"
         value={value}
         placeholder={placeholder}
-        onFocus={show}
+        onFocus={(e) => {
+          before.current = e.currentTarget.value;
+          show();
+        }}
         onClick={show}
-        onBlur={() => {
+        onBlur={(e) => {
           setOpen(false);
           setActive(-1);
+          // Still the active element: the whole window lost focus, not just the field.
+          if (document.activeElement !== e.currentTarget) onCommit?.(before.current);
         }}
         onInput={(e) => {
           onInput(e.currentTarget.value);

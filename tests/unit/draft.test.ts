@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { copyExercisesFrom, newWorkoutDraft } from '../../src/model/draft';
-import type { WorkoutData } from '../../src/model/types';
+import type { Exercise, WorkoutData } from '../../src/model/types';
 
 const last: Pick<WorkoutData, 'date' | 'exercises'> = {
   date: '2026-11-25',
@@ -38,6 +38,7 @@ describe('copyExercisesFrom', () => {
         unit: 'kg',
         sets: [],
         planned: true,
+        closed: true,
       },
       {
         id: expect.any(String),
@@ -46,6 +47,7 @@ describe('copyExercisesFrom', () => {
         metric: 'level',
         intervals: [{ id: expect.any(String), duration: '', value: '' }],
         planned: true,
+        closed: true,
       },
       {
         id: expect.any(String),
@@ -54,8 +56,53 @@ describe('copyExercisesFrom', () => {
         unit: 'lb',
         sets: [],
         planned: true,
+        closed: true,
       },
     ]);
+  });
+
+  it('orders them by when they were started; cardio and skipped ones keep their places', () => {
+    const lift = (name: string, ...starts: number[]): Exercise => ({
+      id: name,
+      name,
+      type: 'weights',
+      unit: 'kg',
+      sets: starts.map((startedAt) => ({
+        startedAt,
+        endedAt: startedAt + 1,
+        segments: [{ reps: 8, weight: 50 }],
+      })),
+    });
+    const warmUp: Exercise = {
+      id: 'c',
+      name: 'Bike',
+      type: 'cardio',
+      metric: 'level',
+      intervals: [{ seconds: 300, value: 5 }],
+    };
+    const d = copyExercisesFrom(newWorkoutDraft(new Date()), {
+      date: '2026-11-25',
+      // Squat and Row alternated (a superset); Press was done first.
+      exercises: [
+        warmUp,
+        lift('Row', 40, 60),
+        lift('Skipped'),
+        lift('Squat', 30, 50),
+        lift('Press', 10),
+      ],
+    });
+    expect(d.exercises.map((e) => e.name)).toEqual(['Bike', 'Press', 'Skipped', 'Squat', 'Row']);
+  });
+
+  it('copies an exercise that appears twice only once', () => {
+    const d = copyExercisesFrom(newWorkoutDraft(new Date()), {
+      date: last.date,
+      exercises: [
+        ...last.exercises,
+        { id: 'z', name: 'curl', type: 'weights', unit: 'kg', sets: [] },
+      ],
+    });
+    expect(d.exercises.map((e) => e.name)).toEqual(['Lat pulldown', 'Step machine', 'Curl']);
   });
 
   it('gives the copies ids of their own', () => {

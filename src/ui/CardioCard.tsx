@@ -3,6 +3,7 @@ import {
   addInterval,
   closeExercise,
   editInterval,
+  isFresh,
   mapCardioExercise,
   openExercise,
   removeExercise,
@@ -27,9 +28,18 @@ interface Props {
   onNamesOpen: () => void;
   /** A known name was picked from the suggestions. */
   onPickName: (name: ExerciseName) => void;
+  /** The user finished editing the name, which was `previous` before. */
+  onCommitName: (previous: string) => void;
 }
 
-export function CardioCard({ editor, exercise: ex, names, onNamesOpen, onPickName }: Props) {
+export function CardioCard({
+  editor,
+  exercise: ex,
+  names,
+  onNamesOpen,
+  onPickName,
+  onCommitName,
+}: Props) {
   const total = ex.intervals.reduce((sum, i) => sum + (parseDuration(i.duration) ?? 0), 0);
 
   function remove() {
@@ -52,16 +62,24 @@ export function CardioCard({ editor, exercise: ex, names, onNamesOpen, onPickNam
 
   if (ex.closed) {
     const n = ex.intervals.length;
+    const unstarted = isFresh(ex); // e.g. a copy, with one blank interval
+
     return (
       <ClosedExercise
         name={ex.name}
-        summary={total > 0 ? formatDuration(total) : `${n} interval${n === 1 ? '' : 's'}`}
+        summary={
+          unstarted
+            ? undefined
+            : total > 0
+              ? formatDuration(total)
+              : `${n} interval${n === 1 ? '' : 's'}`
+        }
         onOpen={() => {
           editor.update((d) => openExercise(d, ex.id));
           focusLater(`[data-exercise-id="${ex.id}"] .start-set`);
         }}
       >
-        {n > 0 && (
+        {!unstarted && (
           <ol class="sets">
             {ex.intervals.map((iv, i) => (
               <li key={iv.id} class="set compact">
@@ -94,6 +112,7 @@ export function CardioCard({ editor, exercise: ex, names, onNamesOpen, onPickNam
             editor.update((d) => mapCardioExercise(d, ex.id, (x) => ({ ...x, name })))
           }
           onPick={onPickName}
+          onCommit={onCommitName}
         />
         <span class="metric-label">level</span>
         <button
