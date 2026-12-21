@@ -1,5 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { formatDuration, parseAmount, parseDuration, parseReps } from '../../src/model/parse';
+import {
+  formatDuration,
+  formatHiitAmount,
+  parseAmount,
+  parseDuration,
+  parseHiitAmount,
+  parseHiitTime,
+  parseReps,
+} from '../../src/model/parse';
+
+describe('HIIT amounts', () => {
+  it.each([
+    ['30', 30],
+    ['5', 5],
+    ['130', 130],
+    ['600', 600],
+    ['2:10', 130],
+    ['0.45', 45],
+  ])('reads the time %j (plain digits are always seconds)', (input, expected) =>
+    expect(parseHiitTime(input)).toBe(expected),
+  );
+
+  it.each(['', '0', '1:75', 'abc'])('rejects the time %j', (input) =>
+    expect(parseHiitTime(input)).toBeNull(),
+  );
+
+  it('reads a distance (no unit), more than 0', () => {
+    expect(parseHiitAmount('distance', '500')).toBe(500);
+    expect(parseHiitAmount('distance', '0.5')).toBe(0.5);
+    expect(parseHiitAmount('distance', '0')).toBeNull();
+    expect(parseHiitAmount('time', '30')).toBe(30);
+  });
+
+  it('formats', () => {
+    expect(formatHiitAmount('time', 30)).toBe('0:30');
+    expect(formatHiitAmount('time', 130)).toBe('2:10');
+    expect(formatHiitAmount('distance', 500)).toBe('500');
+  });
+});
 
 describe('parseReps', () => {
   it.each([

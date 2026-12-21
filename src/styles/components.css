@@ -406,6 +406,10 @@ select:focus {
 .unit-select {
   width: 4.2rem;
 }
+/* HIIT: time or distance */
+.unit-select.measure {
+  width: 6.6rem;
+}
 .icon-button.small {
   width: 36px;
   height: 36px;
@@ -497,8 +501,9 @@ select:focus {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.segment input.duration {
-  width: 5rem;
+.segment input.duration,
+.segment input.amount {
+  width: 4.4rem;
 }
 .segment input.weight {
   width: 4.2rem;

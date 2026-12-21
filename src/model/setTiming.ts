@@ -49,14 +49,14 @@ export function formatMs(ms: number): string {
  */
 export function lastEndBefore(
   exercises: readonly ({ id: string } & (
-    { type: 'weights'; sets: readonly Timed[] } | { type: 'cardio' }
+    { type: 'weights' | 'hiit'; sets: readonly Timed[] } | { type: 'cardio' }
   ))[],
   exerciseId: string,
   before: number,
 ): number | undefined {
   let last: number | undefined;
   for (const e of exercises) {
-    if (e.id === exerciseId || e.type !== 'weights') continue;
+    if (e.id === exerciseId || e.type === 'cardio') continue;
     for (const s of e.sets) {
       if (
         s.endedAt !== undefined &&

@@ -3,7 +3,9 @@
 export type Unit = 'kg' | 'lb';
 /** Only 'level' for v1; kept as a union so more metrics can be added later. */
 export type CardioMetric = 'level';
-export type ExerciseType = 'weights' | 'cardio';
+export type ExerciseType = 'weights' | 'cardio' | 'hiit';
+/** What a HIIT set measures besides its level: a time (seconds) or a distance (no unit). */
+export type HiitMeasure = 'time' | 'distance';
 
 /** One "reps at weight" part of a set, e.g. "8 at 120". */
 export interface Segment {
@@ -46,7 +48,24 @@ export interface CardioExercise {
   intervals: Interval[];
 }
 
-export type Exercise = WeightExercise | CardioExercise;
+/** One HIIT set, e.g. "0:30 at level 8" or "500 m at level 10". Timestamps as in WeightSet. */
+export interface HiitSet {
+  startedAt: number;
+  endedAt: number;
+  /** Seconds, or a distance, per the exercise's measure. */
+  amount: number;
+  level: number;
+}
+
+export interface HiitExercise {
+  id: string;
+  name: string;
+  type: 'hiit';
+  measure: HiitMeasure;
+  sets: HiitSet[];
+}
+
+export type Exercise = WeightExercise | CardioExercise | HiitExercise;
 
 /** A workout as produced from a draft, before the database stamps it. */
 export interface WorkoutData {
@@ -79,4 +98,8 @@ interface NameStats {
 
 /** Entry in the exercise-name cache that feeds the combo box. */
 export type ExerciseName = NameStats &
-  ({ type: 'weights'; unit: Unit } | { type: 'cardio'; metric: CardioMetric });
+  (
+    | { type: 'weights'; unit: Unit }
+    | { type: 'cardio'; metric: CardioMetric }
+    | { type: 'hiit'; measure: HiitMeasure }
+  );

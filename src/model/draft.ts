@@ -1,4 +1,4 @@
-import type { CardioMetric, Exercise, Unit, WorkoutData } from './types';
+import type { CardioMetric, Exercise, HiitMeasure, Unit, WorkoutData } from './types';
 import { localDate, localTime } from './time';
 import { nameKey } from './validate';
 
@@ -68,7 +68,30 @@ export interface CardioExerciseDraft {
   intervals: IntervalDraft[];
 }
 
-export type ExerciseDraft = WeightExerciseDraft | CardioExerciseDraft;
+/**
+ * A HIIT exercise. Its sets are SetDrafts with exactly one segment, whose `reps` holds the
+ * time or distance (per `measure`) and `weight` the level, so sets work as they do for
+ * weights: Start set, End set, rest, editing and the set menu.
+ */
+export interface HiitExerciseDraft {
+  id: string;
+  name: string;
+  type: 'hiit';
+  measure: HiitMeasure;
+  /** True once the user picks time or distance themselves. */
+  measureChosen?: boolean;
+  /** See WeightExerciseDraft.typeChosen. */
+  typeChosen?: boolean;
+  /** See WeightExerciseDraft.planned. */
+  planned?: boolean;
+  /** See WeightExerciseDraft.closed. */
+  closed?: boolean;
+  sets: SetDraft[];
+}
+
+export type ExerciseDraft = WeightExerciseDraft | CardioExerciseDraft | HiitExerciseDraft;
+/** The exercise types that have timed sets. */
+export type SetExerciseDraft = WeightExerciseDraft | HiitExerciseDraft;
 
 export interface WorkoutDraft {
   id: string;
@@ -122,7 +145,7 @@ export function copyExercisesFrom(
  */
 function inStartedOrder(exercises: readonly Exercise[]): Exercise[] {
   const startOf = (e: Exercise) =>
-    e.type === 'weights' && e.sets.length > 0
+    e.type !== 'cardio' && e.sets.length > 0
       ? Math.min(...e.sets.map((s) => s.startedAt))
       : undefined;
   const started = exercises
@@ -136,9 +159,10 @@ function inStartedOrder(exercises: readonly Exercise[]): Exercise[] {
 }
 
 function planExercise(e: Exercise): ExerciseDraft {
-  return e.type === 'weights'
-    ? { ...newWeightExercise(e.unit, e.name), planned: true, closed: true }
-    : { ...newCardioExercise(e.name), metric: e.metric, planned: true, closed: true };
+  const plan = { planned: true, closed: true } as const;
+  if (e.type === 'weights') return { ...newWeightExercise(e.unit, e.name), ...plan };
+  if (e.type === 'hiit') return { ...newHiitExercise(e.measure, e.name), ...plan };
+  return { ...newCardioExercise(e.name), metric: e.metric, ...plan };
 }
 
 export function newSegment(reps = '', weight = ''): SegmentDraft {
@@ -170,6 +194,10 @@ export function newInterval(duration = '', value = ''): IntervalDraft {
 
 export function newWeightExercise(unit: Unit, name = ''): WeightExerciseDraft {
   return { id: newId(), name, type: 'weights', unit, sets: [] };
+}
+
+export function newHiitExercise(measure: HiitMeasure = 'time', name = ''): HiitExerciseDraft {
+  return { id: newId(), name, type: 'hiit', measure, sets: [] };
 }
 
 export function newCardioExercise(name = ''): CardioExerciseDraft {

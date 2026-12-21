@@ -8,10 +8,11 @@ import { Segmented } from './Segmented';
 const TYPES = [
   { value: 'weights', label: 'Weights' },
   { value: 'cardio', label: 'Cardio' },
+  { value: 'hiit', label: 'HIIT' },
 ] as const satisfies readonly { value: ExerciseType; label: string }[];
 
 /**
- * Weights / Cardio switch for an exercise. Only shown while nothing has been entered
+ * Weights / Cardio / HIIT switch for an exercise. Only shown while nothing has been entered
  * into it, since switching would otherwise throw entered data away. Picking a type (even
  * the current one) stops a known name from changing it.
  */

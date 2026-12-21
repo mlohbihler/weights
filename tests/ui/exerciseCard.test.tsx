@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDb } from '../../src/db/instance';
 import { saveWorkout } from '../../src/db/workouts';
-import type { WorkoutDraft } from '../../src/model/draft';
+import { newWeightExercise, type WorkoutDraft } from '../../src/model/draft';
 import type { ExerciseName } from '../../src/model/types';
 import { toDraft } from '../../src/model/validate';
 import { createEditor, type Editor } from '../../src/state/editor';
@@ -82,7 +82,7 @@ const row = (i: number) => {
 };
 const sets = () => {
   const e = editor.draft.value.exercises[0];
-  return e?.type === 'weights' ? e.sets : [];
+  return e && e.type !== 'cardio' ? e.sets : [];
 };
 /** Right-click on the set number (a press, then the context menu), as a browser sends it. */
 async function openMenu(i: number) {
@@ -450,6 +450,101 @@ describe('type defaults', () => {
     await waitFor(() => expect(editor.draft.value.exercises[0]?.type).toBe('cardio'), {
       timeout: 1500,
     });
+  });
+});
+
+describe('HIIT', () => {
+  const hiit = (measure: 'time' | 'distance' = 'time'): WorkoutDraft => ({
+    id: 'w',
+    date: '2026-11-27',
+    startTime: '18:00',
+    endTime: '',
+    exercises: [{ id: 'e', name: 'Rower', type: 'hiit', measure, typeChosen: true, sets: [] }],
+  });
+
+  it('sets are a time at a level; the next set starts with the same', async () => {
+    editor = createEditor(await getDb(), hiit(), { existing: false });
+    render(<Harness editor={editor} />);
+    const card = () => screen.getByRole('region', { name: 'Rower' });
+    expect(within(card()).getByRole('combobox', { name: 'Time or distance' })).toHaveProperty(
+      'value',
+      'time',
+    );
+    await userEvent.click(within(card()).getByRole('button', { name: 'Start set 1' }));
+    // Digits are seconds, shown as m:ss once the field is left.
+    await userEvent.type(await within(card()).findByLabelText('Set 1 time'), '130');
+    await userEvent.click(within(card()).getByRole('button', { name: 'Set 1: 1 level more' }));
+    await userEvent.tab();
+    expect(within(card()).getByLabelText('Set 1 time')).toHaveProperty('value', '2:10');
+    expect(within(card()).getByLabelText('Set 1 level')).toHaveProperty('value', '1');
+    // No drops in HIIT, and time or distance is fixed once a set exists.
+    expect(within(card()).queryByRole('button', { name: '+ drop' })).toBeNull();
+    expect(within(card()).getByRole('combobox', { name: 'Time or distance' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+
+    await userEvent.click(within(card()).getByRole('button', { name: 'End set 1' }));
+    expect(
+      within(card()).getByRole('button', { name: 'Edit set 1: 2:10 at level 1' }),
+    ).toBeTruthy();
+    await userEvent.click(within(card()).getByRole('button', { name: /^Start set 2/ }));
+    expect(await within(card()).findByLabelText('Set 2 time')).toHaveProperty('value', '2:10');
+    expect(within(card()).getByLabelText('Set 2 level')).toHaveProperty('value', '1');
+  });
+
+  it('a distance set has no unit', async () => {
+    editor = createEditor(await getDb(), hiit('distance'), { existing: false });
+    render(<Harness editor={editor} />);
+    const card = () => screen.getByRole('region', { name: 'Rower' });
+    await userEvent.click(within(card()).getByRole('button', { name: 'Start set 1' }));
+    await userEvent.type(await within(card()).findByLabelText('Set 1 distance'), '500');
+    await userEvent.type(within(card()).getByLabelText('Set 1 level'), '10');
+    await userEvent.click(within(card()).getByRole('button', { name: 'End set 1' }));
+    await userEvent.click(within(card()).getByRole('button', { name: 'Done' }));
+    expect(within(card()).getByRole('button', { name: /^Rower/ }).textContent).toBe(
+      'Rower1 setEdit',
+    );
+    expect(
+      within(card()).getByRole('button', { name: 'Edit set 1: 500 at level 10' }),
+    ).toBeTruthy();
+  });
+
+  it('an unstarted one shows the level it started at last time', async () => {
+    const db = await getDb();
+    await saveWorkout(db, {
+      id: 'prev',
+      date: '2026-11-20',
+      startTime: '18:00',
+      exercises: [
+        {
+          id: 'x',
+          name: 'Rower',
+          type: 'hiit',
+          measure: 'time',
+          sets: [
+            { startedAt: 0, endedAt: 1, amount: 30, level: 8 },
+            { startedAt: 2, endedAt: 3, amount: 30, level: 9 },
+          ],
+        },
+      ],
+    });
+    editor = createEditor(db, hiit(), { existing: false });
+    render(<Harness editor={editor} />);
+    expect(await screen.findByText('Last level 8')).toBeTruthy();
+    expect(screen.queryByText(/^Max /)).toBeNull();
+  });
+
+  it('can be picked with the type toggle', async () => {
+    editor = createEditor(
+      await getDb(),
+      { ...hiit(), exercises: [{ ...newWeightExercise('kg', 'Row'), id: 'e' }] },
+      { existing: false },
+    );
+    render(<Harness editor={editor} />);
+    await userEvent.click(screen.getByRole('radio', { name: 'HIIT' }));
+    expect(editor.draft.value.exercises[0]).toMatchObject({ type: 'hiit', measure: 'time' });
+    expect(screen.getByRole('combobox', { name: 'Time or distance' })).toBeTruthy();
   });
 });
 

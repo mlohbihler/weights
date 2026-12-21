@@ -34,7 +34,7 @@ export function formatTimeRange(w: Pick<WorkoutData, 'startTime' | 'endTime'>): 
 export function summarizeWorkout(w: Pick<WorkoutData, 'exercises'>): string {
   return w.exercises
     .map((e) => {
-      if (e.type === 'weights') return e.sets.length > 0 ? `${e.name} ${e.sets.length}×` : e.name;
+      if (e.type !== 'cardio') return e.sets.length > 0 ? `${e.name} ${e.sets.length}×` : e.name;
       const seconds = e.intervals.reduce((sum, i) => sum + i.seconds, 0);
       return seconds > 0 ? `${e.name} ${formatDuration(seconds)}` : e.name;
     })

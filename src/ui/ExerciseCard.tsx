@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
-import { findLastUse, findMaxWeight, type MaxWeight } from '../db/workouts';
+import { findLastLevel, findLastUse, findMaxWeight, type MaxWeight } from '../db/workouts';
 import {
   applyLastUse,
   chooseUnit,
@@ -10,7 +10,7 @@ import {
   stepWeight,
   type LastUse,
 } from '../model/defaults';
-import type { SetDraft, WeightExerciseDraft } from '../model/draft';
+import type { SegmentDraft, SetDraft, SetExerciseDraft } from '../model/draft';
 import { startSet } from '../model/draft';
 import {
   addSegment,
@@ -18,13 +18,15 @@ import {
   editSegment,
   endLatestSet,
   mapSet,
+  mapSetExercise,
   mapWeightExercise,
+  segmentComplete,
   openExercise,
   removeExercise,
   removeSegment,
   removeSet,
 } from '../model/edit';
-import { parseAmount, parseReps } from '../model/parse';
+import { formatHiitAmount, parseHiitAmount } from '../model/parse';
 import {
   formatMs,
   lastEndBefore,
@@ -34,7 +36,7 @@ import {
   type SetTiming,
 } from '../model/setTiming';
 import { clockTime } from '../model/time';
-import type { ExerciseName, Unit } from '../model/types';
+import type { ExerciseName, HiitMeasure, Unit } from '../model/types';
 import { nameKey } from '../model/validate';
 import type { Editor } from '../state/editor';
 import { settings } from '../state/settings';
@@ -52,7 +54,7 @@ const LOOKUP_DELAY_MS = 400;
 
 interface Props {
   editor: Editor;
-  exercise: WeightExerciseDraft;
+  exercise: SetExerciseDraft;
   /** Known exercise names for the name combo box, most recent first. */
   names: readonly ExerciseName[];
   /** Refreshes `names` when the suggestions open. */
@@ -127,17 +129,30 @@ export function ExerciseCard({
   }, [lookupKey, editor, ex.id]);
 
   /** Past weights under this name, shown until the first set starts. */
-  const [history, setHistory] = useState<{ key: string; max?: MaxWeight; last?: LastUse } | null>(
-    null,
-  );
+  const [history, setHistory] = useState<{
+    key: string;
+    max?: MaxWeight;
+    last?: LastUse;
+    lastLevel?: number;
+  } | null>(null);
+  const historyKey = `${lookupKey}|${ex.type}`;
   useEffect(() => {
     if (!key || !unstarted) return;
     let live = true;
     const timer = setTimeout(() => {
+      const d = editor.draft.value;
       // Together, so the line appears once, complete.
-      Promise.all([getDb().then((db) => findMaxWeight(db, key)), lastUse()])
-        .then(([max, last]) => {
-          if (live) setHistory({ key: lookupKey, max, last });
+      const found =
+        ex.type === 'hiit'
+          ? getDb()
+              .then((db) => findLastLevel(db, key, [d.date, d.startTime, d.id]))
+              .then((lastLevel) => ({ lastLevel }))
+          : Promise.all([getDb().then((db) => findMaxWeight(db, key)), lastUse()]).then(
+              ([max, last]) => ({ max, last }),
+            );
+      found
+        .then((values) => {
+          if (live) setHistory({ key: historyKey, ...values });
         })
         .catch((e: unknown) => console.error('Max weight lookup failed', e));
     }, LOOKUP_DELAY_MS);
@@ -145,8 +160,8 @@ export function ExerciseCard({
       live = false;
       clearTimeout(timer);
     };
-  }, [lookupKey, unstarted]);
-  const shown = unstarted && history?.key === lookupKey ? history : undefined;
+  }, [historyKey, unstarted]);
+  const shown = unstarted && history?.key === historyKey ? history : undefined;
 
   /**
    * Start set: records the start time at the tap, then (after the last-use lookup, which is
@@ -158,8 +173,9 @@ export function ExerciseCard({
     setReopened(new Set());
     const found = await lastUse();
     editor.update((d) =>
-      mapWeightExercise(d, ex.id, (e) => {
-        const withUnit = applyLastUse(e, found, settings.value.defaultUnit);
+      mapSetExercise(d, ex.id, (e) => {
+        const withUnit =
+          e.type === 'weights' ? applyLastUse(e, found, settings.value.defaultUnit) : e;
         return {
           ...withUnit,
           // The set before is finished now, so it stays a compact line if it
@@ -169,7 +185,8 @@ export function ExerciseCard({
             startSet(
               now,
               defaultSetWeight(withUnit, found),
-              defaultSetReps(withUnit, settings.value.firstSetReps),
+              // The Reps in a first set setting is for weights only.
+              defaultSetReps(withUnit, e.type === 'weights' ? settings.value.firstSetReps : 0),
             ),
           ],
         };
@@ -222,13 +239,13 @@ export function ExerciseCard({
                 <span class="set-number">{i + 1}</span>
                 <EditSetButton
                   set={set}
-                  unit={ex.unit}
+                  exercise={ex}
                   index={i}
                   onEdit={(keyboard) => {
                     // Open the exercise with this set ready to correct.
                     setReopened((r) => new Set(r).add(set.id));
                     editor.update((d) => openExercise(d, ex.id));
-                    if (keyboard) focusSetReps(ex.id, i);
+                    if (keyboard) focusSetReps(ex, i);
                   }}
                 />
                 <Rest ms={timings[i]?.restMs} />
@@ -251,23 +268,44 @@ export function ExerciseCard({
           names={names}
           onOpen={onNamesOpen}
           onInput={(name) =>
-            editor.update((d) => mapWeightExercise(d, ex.id, (x) => ({ ...x, name })))
+            editor.update((d) => mapSetExercise(d, ex.id, (x) => ({ ...x, name })))
           }
           onPick={onPickName}
           onCommit={onCommitName}
         />
-        <select
-          class="unit-select"
-          aria-label="Unit"
-          value={ex.unit}
-          onChange={(e) => {
-            const unit = e.currentTarget.value as Unit;
-            editor.update((d) => mapWeightExercise(d, ex.id, (x) => chooseUnit(x, unit)));
-          }}
-        >
-          <option value="kg">kg</option>
-          <option value="lb">lb</option>
-        </select>
+        {ex.type === 'weights' ? (
+          <select
+            class="unit-select"
+            aria-label="Unit"
+            value={ex.unit}
+            onChange={(e) => {
+              const unit = e.currentTarget.value as Unit;
+              editor.update((d) => mapWeightExercise(d, ex.id, (x) => chooseUnit(x, unit)));
+            }}
+          >
+            <option value="kg">kg</option>
+            <option value="lb">lb</option>
+          </select>
+        ) : (
+          <select
+            class="unit-select measure"
+            aria-label="Time or distance"
+            value={ex.measure}
+            // Fixed once a set exists: switching would change what its entries mean.
+            disabled={ex.sets.length > 0}
+            onChange={(e) => {
+              const measure = e.currentTarget.value as HiitMeasure;
+              editor.update((d) =>
+                mapSetExercise(d, ex.id, (x) =>
+                  x.type === 'hiit' ? { ...x, measure, measureChosen: true } : x,
+                ),
+              );
+            }}
+          >
+            <option value="time">time</option>
+            <option value="distance">distance</option>
+          </select>
+        )}
         <button
           type="button"
           class="icon-button small"
@@ -305,6 +343,11 @@ export function ExerciseCard({
         </ol>
       )}
 
+      {shown?.lastLevel !== undefined && (
+        <p class="hint past-weights">
+          <span>Last level {shown.lastLevel}</span>
+        </p>
+      )}
       {shown && (shown.max || shown.last) && (
         <p class="hint past-weights">
           {shown.max && (
@@ -352,7 +395,7 @@ export function ExerciseCard({
 
 interface SetRowProps {
   editor: Editor;
-  exercise: WeightExerciseDraft;
+  exercise: SetExerciseDraft;
   set: SetDraft;
   index: number;
   previous: SetDraft | undefined;
@@ -378,9 +421,7 @@ function SetRow(props: SetRowProps) {
     setMenuOpen(false);
     if (returnFocus) numberButton.current?.focus();
   }
-  const complete =
-    set.endedAt !== undefined &&
-    set.segments.every((g) => parseReps(g.reps) !== null && parseAmount(g.weight) !== null);
+  const complete = set.endedAt !== undefined && set.segments.every((g) => segmentComplete(ex, g));
 
   function removeThisSet() {
     const { draft, restore } = removeSet(editor.draft.value, ex.id, set.id);
@@ -426,7 +467,7 @@ function SetRow(props: SetRowProps) {
     });
   }
 
-  const stepSize = settings.value.weightStep[ex.unit];
+  const stepSize = ex.type === 'weights' ? settings.value.weightStep[ex.unit] : 1;
 
   const label = `Set ${index + 1}`;
 
@@ -454,68 +495,85 @@ function SetRow(props: SetRowProps) {
       <div class="set-body">
         {editable ? (
           <>
-            {set.segments.map((g, gi) => {
-              const what = `Set ${index + 1}${gi > 0 ? ` drop ${gi}` : ''}`;
-              const weightFallback = set.segments[gi - 1]?.weight ?? '';
-              const repsFallback = previous?.segments[gi]?.reps ?? '';
-              return (
-                <div class="segment" key={g.id}>
-                  <Stepper
-                    class="reps"
-                    inputMode="numeric"
-                    value={g.reps}
-                    placeholder={repsFallback || 'reps'}
-                    label={`${what} reps`}
-                    lessLabel={`${what}: 1 rep less`}
-                    moreLabel={`${what}: 1 rep more`}
-                    onInput={(value) =>
-                      editor.update((d) =>
-                        editSegment(d, ex.id, set.id, g.id, 'reps', value, Date.now()),
-                      )
-                    }
-                    onStep={(dir) => stepRepsBy(g.id, repsFallback, dir)}
-                  />
-                  <span class="at">at</span>
-                  <Stepper
-                    class="weight"
-                    inputMode="decimal"
-                    value={g.weight}
-                    placeholder={weightFallback || ex.unit}
-                    label={`${what} weight in ${ex.unit}`}
-                    lessLabel={`${what}: ${stepSize} ${ex.unit} less`}
-                    moreLabel={`${what}: ${stepSize} ${ex.unit} more`}
-                    onInput={(value) =>
-                      editor.update((d) =>
-                        editSegment(d, ex.id, set.id, g.id, 'weight', value, Date.now()),
-                      )
-                    }
-                    onStep={(dir) => stepWeightBy(g.id, weightFallback, dir * stepSize)}
-                  />
-                  {gi > 0 && gi === set.segments.length - 1 && (
-                    // Only the latest drop, so drops come off in order; a set itself is
-                    // deleted from its long-press menu.
-                    <button
-                      type="button"
-                      class="icon-button tiny remove-drop"
-                      aria-label={`Remove drop ${gi} of set ${index + 1}`}
-                      onClick={() => removeDrop(g.id)}
-                    >
-                      <Icon name="close" size={16} />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+            {ex.type === 'hiit' &&
+              set.segments.map((g) => (
+                <HiitSegment
+                  key={g.id}
+                  editor={editor}
+                  exerciseId={ex.id}
+                  measure={ex.measure}
+                  setId={set.id}
+                  segment={g}
+                  index={index}
+                  previous={previous?.segments[0]}
+                  onStepLevel={(fallback, dir) => stepWeightBy(g.id, fallback, dir)}
+                />
+              ))}
+            {ex.type === 'weights' &&
+              set.segments.map((g, gi) => {
+                const what = `Set ${index + 1}${gi > 0 ? ` drop ${gi}` : ''}`;
+                const weightFallback = set.segments[gi - 1]?.weight ?? '';
+                const repsFallback = previous?.segments[gi]?.reps ?? '';
+                return (
+                  <div class="segment" key={g.id}>
+                    <Stepper
+                      class="reps"
+                      inputMode="numeric"
+                      value={g.reps}
+                      placeholder={repsFallback || 'reps'}
+                      label={`${what} reps`}
+                      lessLabel={`${what}: 1 rep less`}
+                      moreLabel={`${what}: 1 rep more`}
+                      onInput={(value) =>
+                        editor.update((d) =>
+                          editSegment(d, ex.id, set.id, g.id, 'reps', value, Date.now()),
+                        )
+                      }
+                      onStep={(dir) => stepRepsBy(g.id, repsFallback, dir)}
+                    />
+                    <span class="at">at</span>
+                    <Stepper
+                      class="weight"
+                      inputMode="decimal"
+                      value={g.weight}
+                      placeholder={weightFallback || ex.unit}
+                      label={`${what} weight in ${ex.unit}`}
+                      lessLabel={`${what}: ${stepSize} ${ex.unit} less`}
+                      moreLabel={`${what}: ${stepSize} ${ex.unit} more`}
+                      onInput={(value) =>
+                        editor.update((d) =>
+                          editSegment(d, ex.id, set.id, g.id, 'weight', value, Date.now()),
+                        )
+                      }
+                      onStep={(dir) => stepWeightBy(g.id, weightFallback, dir * stepSize)}
+                    />
+                    {gi > 0 && gi === set.segments.length - 1 && (
+                      // Only the latest drop, so drops come off in order; a set itself is
+                      // deleted from its long-press menu.
+                      <button
+                        type="button"
+                        class="icon-button tiny remove-drop"
+                        aria-label={`Remove drop ${gi} of set ${index + 1}`}
+                        onClick={() => removeDrop(g.id)}
+                      >
+                        <Icon name="close" size={16} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             <div class="set-footer">
-              <button
-                type="button"
-                class="link small"
-                onClick={() =>
-                  editor.update((d) => addSegment(d, ex.id, set.id, settings.value.dropReps))
-                }
-              >
-                + drop
-              </button>
+              {ex.type === 'weights' && (
+                <button
+                  type="button"
+                  class="link small"
+                  onClick={() =>
+                    editor.update((d) => addSegment(d, ex.id, set.id, settings.value.dropReps))
+                  }
+                >
+                  + drop
+                </button>
+              )}
               <span class="spacer" />
               {(!isLast || set.done) && (
                 <button type="button" class="link small" onClick={props.onDoneEditing}>
@@ -549,11 +607,11 @@ function SetRow(props: SetRowProps) {
           <div class="set-summary">
             <EditSetButton
               set={set}
-              unit={ex.unit}
+              exercise={ex}
               index={index}
               onEdit={(keyboard) => {
                 props.onEdit();
-                if (keyboard) focusSetReps(ex.id, index);
+                if (keyboard) focusSetReps(ex, index);
               }}
             />
             <Rest ms={timing.restMs} />
@@ -625,17 +683,106 @@ function SetRow(props: SetRowProps) {
   );
 }
 
-/** A set's read-only lines, one per drop: "8 at 110 kg", then "4 at 97.5 kg". */
-function SetLines({ set, unit }: { set: SetDraft; unit: Unit }) {
+/**
+ * A set's read-only lines, one per drop: "8 at 110 kg", then "4 at 97.5 kg". A HIIT set
+ * has one: "0:30 at level 8" or "500 m at level 8".
+ */
+function SetLines({ set, exercise: ex }: { set: SetDraft; exercise: SetExerciseDraft }) {
   return (
     <span class="summary-text">
-      {set.segments.map((g) => (
-        <span key={g.id} class="summary-part">
-          {g.reps || '–'} <span class="at">at</span> {g.weight || '–'}{' '}
-          <span class="unit">{unit}</span>
-        </span>
-      ))}
+      {set.segments.map((g) =>
+        ex.type === 'hiit' ? (
+          <span key={g.id} class="summary-part">
+            {hiitAmountText(ex.measure, g.reps)} <span class="at">at</span>{' '}
+            <span class="unit">level</span> {g.weight || '–'}
+          </span>
+        ) : (
+          <span key={g.id} class="summary-part">
+            {g.reps || '–'} <span class="at">at</span> {g.weight || '–'}{' '}
+            <span class="unit">{ex.unit}</span>
+          </span>
+        ),
+      )}
     </span>
+  );
+}
+
+/** "0:30" or "500 m" for a typed HIIT amount; "–" if it isn't valid. */
+function hiitAmountText(measure: HiitMeasure, typed: string): string {
+  const n = parseHiitAmount(measure, typed);
+  return n === null ? '–' : formatHiitAmount(measure, n);
+}
+
+/** A set's lines as text, for screen readers. */
+function setText(set: SetDraft, ex: SetExerciseDraft): string {
+  if (ex.type === 'hiit') {
+    const g = set.segments[0];
+    return `${hiitAmountText(ex.measure, g?.reps ?? '')} at level ${g?.weight || '–'}`;
+  }
+  const parts = set.segments.map((g) => `${g.reps || '–'} at ${g.weight || '–'}`).join(', ');
+  return `${parts} ${ex.unit}`;
+}
+
+/** The accessible name of a set's first field: reps, or a HIIT set's time or distance. */
+const firstFieldName = (ex: SetExerciseDraft) => (ex.type === 'hiit' ? ex.measure : 'reps');
+
+/**
+ * A HIIT set's fields: the time or distance, then the level (with − / +). Entering the
+ * time or distance records the set's end, as reps do for weights (see editSegment).
+ */
+function HiitSegment(props: {
+  editor: Editor;
+  exerciseId: string;
+  measure: HiitMeasure;
+  setId: string;
+  segment: SegmentDraft;
+  index: number;
+  previous: SegmentDraft | undefined;
+  onStepLevel: (fallback: string, direction: -1 | 1) => void;
+}) {
+  const { editor, exerciseId, measure, setId, segment: g, index, previous } = props;
+  const what = `Set ${index + 1}`;
+  const levelFallback = previous?.weight ?? '';
+  return (
+    <div class="segment">
+      <input
+        class="amount"
+        type="text"
+        inputMode="decimal"
+        value={g.reps}
+        placeholder={previous?.reps || (measure === 'time' ? 'sec' : 'distance')}
+        aria-label={`${what} ${measure}`}
+        onInput={(e) => {
+          const value = e.currentTarget.value;
+          editor.update((d) => editSegment(d, exerciseId, setId, g.id, 'reps', value, Date.now()));
+        }}
+        onBlur={(e) => {
+          // Show what was understood: "130" (seconds) becomes "2:10".
+          const seconds =
+            measure === 'time' ? parseHiitAmount('time', e.currentTarget.value) : null;
+          if (seconds !== null) {
+            const formatted = formatHiitAmount('time', seconds);
+            editor.update((d) =>
+              editSegment(d, exerciseId, setId, g.id, 'reps', formatted, Date.now()),
+            );
+          }
+        }}
+      />
+      <span class="at">at</span>
+      <Stepper
+        class="weight"
+        inputMode="decimal"
+        value={g.weight}
+        placeholder={levelFallback || 'level'}
+        label={`${what} level`}
+        lessLabel={`${what}: 1 level less`}
+        moreLabel={`${what}: 1 level more`}
+        onInput={(value) =>
+          editor.update((d) => editSegment(d, exerciseId, setId, g.id, 'weight', value, Date.now()))
+        }
+        onStep={(dir) => props.onStepLevel(levelFallback, dir)}
+      />
+    </div>
   );
 }
 
@@ -655,33 +802,34 @@ function Rest({ ms }: { ms: number | undefined }) {
  */
 function EditSetButton({
   set,
-  unit,
+  exercise,
   index,
   onEdit,
 }: {
   set: SetDraft;
-  unit: Unit;
+  exercise: SetExerciseDraft;
   index: number;
   /** `keyboard`: activated with Enter or Space, so focus should follow into the set. */
   onEdit: (keyboard: boolean) => void;
 }) {
-  const text = set.segments.map((g) => `${g.reps || '–'} at ${g.weight || '–'}`).join(', ');
   return (
     <button
       type="button"
       class="set-edit"
       data-long-press
-      aria-label={`Edit set ${index + 1}: ${text} ${unit}`}
+      aria-label={`Edit set ${index + 1}: ${setText(set, exercise)}`}
       onClick={(e) => onEdit(e.detail === 0)}
     >
-      <SetLines set={set} unit={unit} />
+      <SetLines set={set} exercise={exercise} />
     </button>
   );
 }
 
-/** After opening a set from the keyboard, put the cursor in its reps. */
-function focusSetReps(exerciseId: string, index: number) {
-  focusLater(`[data-exercise-id="${exerciseId}"] input[aria-label="Set ${index + 1} reps"]`);
+/** After opening a set from the keyboard, put the cursor in its first field (reps). */
+function focusSetReps(ex: SetExerciseDraft, index: number) {
+  focusLater(
+    `[data-exercise-id="${ex.id}"] input[aria-label="Set ${index + 1} ${firstFieldName(ex)}"]`,
+  );
 }
 
 /**

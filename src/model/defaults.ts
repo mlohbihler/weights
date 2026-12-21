@@ -1,5 +1,5 @@
-import type { WeightExerciseDraft } from './draft';
-import { parseAmount, parseReps } from './parse';
+import type { SetExerciseDraft, WeightExerciseDraft } from './draft';
+import { formatHiitAmount, parseAmount, parseHiitAmount, parseReps } from './parse';
 import type { Unit } from './types';
 
 /** How an exercise was done the last time it was used (see findLastUse). */
@@ -42,25 +42,31 @@ export function chooseUnit(exercise: WeightExerciseDraft, unit: Unit): WeightExe
  *   workout with this exercise (`last`, from findLastUse), if the unit matches (it won't if the user switched units).
  * - Otherwise empty.
  */
-export function defaultSetWeight(exercise: WeightExerciseDraft, last?: LastUse): string {
+export function defaultSetWeight(exercise: SetExerciseDraft, last?: LastUse): string {
   for (let i = exercise.sets.length - 1; i >= 0; i--) {
     const weights = (exercise.sets[i]?.segments ?? [])
       .map((s) => parseAmount(s.weight))
       .filter((w): w is number => w !== null);
     if (weights.length > 0) return String(Math.min(...weights));
   }
-  return last && last.unit === exercise.unit ? String(last.maxWeight) : '';
+  return exercise.type === 'weights' && last?.unit === exercise.unit ? String(last.maxWeight) : '';
 }
 
 /**
  * The reps to pre-fill when starting a set: the previous set's (its first segment, for a
  * drop set), since sets are often repeated as they were. The first set gets `firstSet`
- * (the Reps in a first set setting; 0 leaves it empty).
+ * (the Reps in a first set setting; 0 leaves it empty). A HIIT set's "reps" are its time or
+ * distance (see HiitExerciseDraft).
  */
-export function defaultSetReps(exercise: WeightExerciseDraft, firstSet = 0): string {
+export function defaultSetReps(exercise: SetExerciseDraft, firstSet = 0): string {
   const previous = exercise.sets[exercise.sets.length - 1];
   if (!previous) return firstSet > 0 ? String(firstSet) : '';
   const reps = previous.segments[0]?.reps ?? '';
+  if (exercise.type === 'hiit') {
+    // A HIIT set's time or distance, as it would be shown: "30" becomes "0:30".
+    const amount = parseHiitAmount(exercise.measure, reps);
+    return amount === null ? '' : formatHiitAmount(exercise.measure, amount);
+  }
   return parseReps(reps) === null ? '' : reps.trim();
 }
 

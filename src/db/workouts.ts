@@ -177,3 +177,28 @@ export async function findMaxWeight(db: Db, name: string): Promise<MaxWeight | u
   }
   return best;
 }
+
+/**
+ * The level a HIIT exercise started at (its first set) in the most recent workout before
+ * `before` that has a set of it, matched by name. Undefined if it has none.
+ */
+export async function findLastLevel(
+  db: Db,
+  name: string,
+  before: WorkoutOrderKey,
+): Promise<number | undefined> {
+  const key = nameKey(name);
+  const tx = db.transaction('workouts');
+  let cursor = await tx.store
+    .index('order')
+    .openCursor(IDBKeyRange.upperBound(before, true), 'prev');
+  let found: number | undefined;
+  while (cursor && found === undefined) {
+    for (const e of cursor.value.exercises) {
+      if (e.type === 'hiit' && nameKey(e.name) === key && e.sets[0]) found = e.sets[0].level;
+    }
+    if (found === undefined) cursor = await cursor.continue();
+  }
+  await tx.done;
+  return found;
+}

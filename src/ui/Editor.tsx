@@ -200,7 +200,7 @@ export function Editor({ editor }: { editor: EditorStore }) {
 function startHint(d: WorkoutDraft): string {
   const copies = d.exercises.filter(isUntouchedCopy);
   if (copies.length === 0) return 'Add an exercise to start the workout.';
-  return copies.some((e) => e.type === 'weights')
+  return copies.some((e) => e.type !== 'cardio')
     ? 'Start a set to begin the workout.'
     : 'Fill in an interval to begin the workout.';
 }

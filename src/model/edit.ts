@@ -9,14 +9,16 @@ import type {
   IntervalDraft,
   SegmentDraft,
   SetDraft,
+  SetExerciseDraft,
   WeightExerciseDraft,
   WorkoutDraft,
 } from './draft';
-import { parseAmount, parseReps } from './parse';
-import type { ExerciseType, Unit } from './types';
+import { parseAmount, parseHiitAmount, parseReps } from './parse';
+import type { ExerciseType, HiitMeasure, Unit } from './types';
 import { nameKey } from './validate';
 import {
   newCardioExercise,
+  newHiitExercise,
   newInterval,
   newSegment,
   newWeightExercise,
@@ -52,13 +54,28 @@ export function mapWeightExercise(
   return mapExercise(d, exerciseId, (e) => (e.type === 'weights' ? fn(e) : e));
 }
 
+/** Like mapExercise, for the types with sets (weights and HIIT; cardio is left alone). */
+export function mapSetExercise(
+  d: WorkoutDraft,
+  exerciseId: string,
+  fn: (e: SetExerciseDraft) => SetExerciseDraft,
+): WorkoutDraft {
+  return mapExercise(d, exerciseId, (e) => (e.type === 'cardio' ? e : fn(e)));
+}
+
+/** Whether a segment's fields are filled in validly for the exercise's type. */
+export function segmentComplete(e: SetExerciseDraft, g: SegmentDraft): boolean {
+  const first = e.type === 'hiit' ? parseHiitAmount(e.measure, g.reps) : parseReps(g.reps);
+  return first !== null && parseAmount(g.weight) !== null;
+}
+
 export function mapSet(
   d: WorkoutDraft,
   exerciseId: string,
   setId: string,
   fn: (s: SetDraft) => SetDraft,
 ): WorkoutDraft {
-  return mapWeightExercise(d, exerciseId, (e) => ({
+  return mapSetExercise(d, exerciseId, (e) => ({
     ...e,
     sets: e.sets.map((s) => (s.id === setId ? fn(s) : s)),
   }));
@@ -69,7 +86,7 @@ export function addExercise(d: WorkoutDraft, exercise: ExerciseDraft): WorkoutDr
 }
 
 export function addSet(d: WorkoutDraft, exerciseId: string, set: SetDraft): WorkoutDraft {
-  return mapWeightExercise(d, exerciseId, (e) => ({ ...e, sets: [...e.sets, set] }));
+  return mapSetExercise(d, exerciseId, (e) => ({ ...e, sets: [...e.sets, set] }));
 }
 
 /**
@@ -169,17 +186,17 @@ export function removeExercise(d: WorkoutDraft, exerciseId: string): Removal {
 
 export function removeSet(d: WorkoutDraft, exerciseId: string, setId: string): Removal {
   const exercise = d.exercises.find((e) => e.id === exerciseId);
-  if (exercise?.type !== 'weights') return { draft: d, restore: (c) => c };
+  if (!exercise || exercise.type === 'cardio') return { draft: d, restore: (c) => c };
   const index = exercise.sets.findIndex((s) => s.id === setId);
   const removed = exercise.sets[index];
   if (!removed) return { draft: d, restore: (c) => c };
   return {
-    draft: mapWeightExercise(d, exerciseId, (e) => ({
+    draft: mapSetExercise(d, exerciseId, (e) => ({
       ...e,
       sets: e.sets.filter((s) => s.id !== setId),
     })),
     restore: (c) =>
-      mapWeightExercise(c, exerciseId, (e) =>
+      mapSetExercise(c, exerciseId, (e) =>
         e.sets.some((s) => s.id === setId)
           ? e
           : { ...e, sets: insertAt(e.sets, Math.min(index, e.sets.length), removed) },
@@ -195,7 +212,8 @@ export function removeSegment(
   segmentId: string,
 ): Removal {
   const exercise = d.exercises.find((e) => e.id === exerciseId);
-  const set = exercise?.type === 'weights' ? exercise.sets.find((s) => s.id === setId) : undefined;
+  const set =
+    exercise && exercise.type !== 'cardio' ? exercise.sets.find((s) => s.id === setId) : undefined;
   if (!set) return { draft: d, restore: (c) => c };
   if (set.segments.length <= 1) return removeSet(d, exerciseId, setId);
   const index = set.segments.findIndex((g) => g.id === segmentId);
@@ -271,7 +289,7 @@ export function removeInterval(d: WorkoutDraft, exerciseId: string, intervalId: 
 
 /** Nothing has been entered into the exercise's sets or intervals yet. */
 export function isFresh(e: ExerciseDraft): boolean {
-  return e.type === 'weights'
+  return e.type !== 'cardio'
     ? e.sets.length === 0
     : e.intervals.every((i) => !i.duration.trim() && !i.value.trim());
 }
@@ -316,10 +334,16 @@ export function changeType(
   type: ExerciseType,
   unit: Unit,
   chosen: boolean,
+  measure: HiitMeasure = 'time',
 ): ExerciseDraft {
   if (e.type === type || !isFresh(e))
     return chosen && e.type === type ? { ...e, typeChosen: true } : e;
-  const next = type === 'weights' ? newWeightExercise(unit, e.name) : newCardioExercise(e.name);
+  const next =
+    type === 'weights'
+      ? newWeightExercise(unit, e.name)
+      : type === 'hiit'
+        ? newHiitExercise(measure, e.name)
+        : newCardioExercise(e.name);
   return {
     ...next,
     id: e.id,
@@ -335,11 +359,15 @@ export function changeType(
  * Returns null for a set that can't be finished because a reps or weight value is
  * missing or invalid, since it would never be saved.
  */
-export function finishSet(s: SetDraft, now: number): SetDraft | null {
+export function finishSet(
+  s: SetDraft,
+  now: number,
+  /** Whether a segment is filled in; weights' reps and weight by default. */
+  isComplete: (g: SegmentDraft) => boolean = (g) =>
+    parseReps(g.reps) !== null && parseAmount(g.weight) !== null,
+): SetDraft | null {
   if (s.endedAt !== undefined) return { ...s, done: true };
-  const complete = s.segments.every(
-    (g) => parseReps(g.reps) !== null && parseAmount(g.weight) !== null,
-  );
+  const complete = s.segments.every(isComplete);
   return complete ? { ...s, endedAt: now, done: true } : null;
 }
 
@@ -357,7 +385,9 @@ export function closeExercise(d: WorkoutDraft, exerciseId: string, now: number):
         intervals: e.intervals.filter((i) => i.duration.trim() || i.value.trim()),
       };
     }
-    const sets = e.sets.map((s) => finishSet(s, now)).filter((s): s is SetDraft => s !== null);
+    const sets = e.sets
+      .map((s) => finishSet(s, now, (g) => segmentComplete(e, g)))
+      .filter((s): s is SetDraft => s !== null);
     return {
       ...e,
       closed: true,
@@ -376,10 +406,10 @@ export function openExercise(d: WorkoutDraft, exerciseId: string): WorkoutDraft 
  * comes next. A latest set that can't be saved (reps or weight missing) is dropped.
  */
 export function endLatestSet(d: WorkoutDraft, exerciseId: string, now: number): WorkoutDraft {
-  return mapWeightExercise(d, exerciseId, (e) => {
+  return mapSetExercise(d, exerciseId, (e) => {
     const last = e.sets[e.sets.length - 1];
     if (!last) return e;
-    const finished = finishSet(last, now);
+    const finished = finishSet(last, now, (g) => segmentComplete(e, g));
     return { ...e, sets: [...e.sets.slice(0, -1), ...(finished ? [finished] : [])] };
   });
 }

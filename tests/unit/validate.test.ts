@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkoutDraft } from '../../src/model/draft';
-import { copyExercisesFrom, newWeightExercise, startSet } from '../../src/model/draft';
+import {
+  copyExercisesFrom,
+  newWeightExercise,
+  newWorkoutDraft,
+  startSet,
+} from '../../src/model/draft';
 import { addExercise, addSet, editInterval } from '../../src/model/edit';
 import {
   nameKey,
@@ -265,5 +270,58 @@ describe('samePersisted', () => {
     expect(samePersisted(a, toPersistable(exampleDraft()))).toBe(true);
     expect(samePersisted(a, toPersistable(changed))).toBe(false);
     expect(samePersisted(null, null)).toBe(true);
+  });
+});
+
+describe('HIIT', () => {
+  const draft = (): WorkoutDraft => ({
+    id: 'w',
+    date: '2026-12-21',
+    startTime: '18:00',
+    endTime: '',
+    exercises: [
+      {
+        id: 'h',
+        name: 'Rower',
+        type: 'hiit',
+        measure: 'time',
+        sets: [
+          {
+            id: 's1',
+            startedAt: 1,
+            endedAt: 2,
+            segments: [{ id: 'g1', reps: '30', weight: '8' }],
+          },
+          // Not saved: no time yet.
+          { id: 's2', startedAt: 3, segments: [{ id: 'g2', reps: '', weight: '8' }] },
+        ],
+      },
+    ],
+  });
+
+  it('saves complete sets as an amount at a level, and loads them back', () => {
+    const saved = toPersistable(draft());
+    expect(saved?.exercises).toEqual([
+      {
+        id: 'h',
+        name: 'Rower',
+        type: 'hiit',
+        measure: 'time',
+        sets: [{ startedAt: 1, endedAt: 2, amount: 30, level: 8 }],
+      },
+    ]);
+    if (!saved) throw new Error('not saved');
+    const loaded = toDraft(saved).exercises[0];
+    expect(loaded).toMatchObject({ type: 'hiit', measure: 'time', closed: true });
+    expect(loaded?.type === 'hiit' && loaded.sets[0]?.segments[0]).toMatchObject({
+      reps: '0:30',
+      weight: '8',
+    });
+  });
+
+  it('copies into a new workout with its measure, and no sets', () => {
+    const saved = toPersistable(draft());
+    const copy = copyExercisesFrom(newWorkoutDraft(new Date()), saved ?? undefined).exercises[0];
+    expect(copy).toMatchObject({ type: 'hiit', measure: 'time', sets: [], planned: true });
   });
 });

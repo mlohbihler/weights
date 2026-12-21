@@ -58,3 +58,28 @@ export function formatDuration(seconds: number): string {
   const s = seconds % 60;
   return h > 0 ? `${h}:${pad2(m)}:${pad2(s)}` : `${m}:${pad2(s)}`;
 }
+
+/**
+ * A HIIT time in seconds. Plain digits are always seconds ("45" = 0:45, "130" = 2:10);
+ * "m:ss" (as times are shown) also works, with "." or "," as the separator.
+ */
+export function parseHiitTime(s: string): number | null {
+  const t = s.trim();
+  if (/^\d+$/.test(t)) {
+    const n = Number(t);
+    return n > 0 ? n : null;
+  }
+  return /[:.,]/.test(t) ? parseDuration(t) : null;
+}
+
+/** A HIIT set's time (seconds) or distance (no unit; more than 0). */
+export function parseHiitAmount(measure: 'time' | 'distance', s: string): number | null {
+  if (measure === 'time') return parseHiitTime(s);
+  const n = parseAmount(s);
+  return n !== null && n > 0 ? n : null;
+}
+
+/** A HIIT amount for display: a time as "2:10", a distance as it is. */
+export function formatHiitAmount(measure: 'time' | 'distance', amount: number): string {
+  return measure === 'time' ? formatDuration(amount) : String(amount);
+}

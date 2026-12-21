@@ -1,6 +1,7 @@
 import type {
   CardioExerciseDraft,
   ExerciseDraft,
+  HiitExerciseDraft,
   IntervalDraft,
   SegmentDraft,
   WeightExerciseDraft,
@@ -8,9 +9,9 @@ import type {
 } from './draft';
 import { newId } from './draft';
 import { isUntouchedCopy } from './edit';
-import { formatDuration, parseAmount, parseDuration, parseReps } from './parse';
+import { formatDuration, parseAmount, parseDuration, parseHiitAmount, parseReps } from './parse';
 import { isValidDate, isValidTime } from './time';
-import type { Exercise, Interval, Segment, WeightSet, WorkoutData } from './types';
+import type { Exercise, HiitSet, Interval, Segment, WeightSet, WorkoutData } from './types';
 
 /** Trims and collapses inner whitespace: "  Chest   press " → "Chest press". */
 export function normalizeName(name: string): string {
@@ -48,6 +49,18 @@ function persistExercise(e: ExerciseDraft): Exercise | null {
       })
       .filter(notNull);
     return { id: e.id, name, type: 'weights', unit: e.unit, sets };
+  }
+  if (e.type === 'hiit') {
+    const sets = e.sets
+      .map((set): HiitSet | null => {
+        const g = set.segments[0];
+        const amount = g ? parseHiitAmount(e.measure, g.reps) : null;
+        const level = g ? parseAmount(g.weight) : null;
+        if (set.endedAt === undefined || amount === null || level === null) return null;
+        return { startedAt: set.startedAt, endedAt: set.endedAt, amount, level };
+      })
+      .filter(notNull);
+    return { id: e.id, name, type: 'hiit', measure: e.measure, sets };
   }
   const intervals = e.intervals.map(persistInterval).filter(notNull);
   return { id: e.id, name, type: 'cardio', metric: e.metric, intervals };
@@ -126,6 +139,31 @@ function exerciseToDraft(e: Exercise): ExerciseDraft {
           reps: String(s.reps),
           weight: String(s.weight),
         })),
+      })),
+    };
+    return draft;
+  }
+  if (e.type === 'hiit') {
+    const draft: HiitExerciseDraft = {
+      id: e.id,
+      name: e.name,
+      type: 'hiit',
+      measure: e.measure,
+      measureChosen: true,
+      typeChosen: true,
+      closed: true,
+      sets: e.sets.map((set) => ({
+        id: newId(),
+        startedAt: set.startedAt,
+        endedAt: set.endedAt,
+        done: true,
+        segments: [
+          {
+            id: newId(),
+            reps: e.measure === 'time' ? formatDuration(set.amount) : String(set.amount),
+            weight: String(set.level),
+          },
+        ],
       })),
     };
     return draft;

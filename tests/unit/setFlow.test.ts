@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { SetDraft, WeightExerciseDraft } from '../../src/model/draft';
-import { newWeightExercise, recordSetEntry, startSet } from '../../src/model/draft';
+import type { SetDraft, SetExerciseDraft, WeightExerciseDraft } from '../../src/model/draft';
+import {
+  newHiitExercise,
+  newWeightExercise,
+  recordSetEntry,
+  startSet,
+} from '../../src/model/draft';
 import {
   applyLastUse,
   chooseUnit,
@@ -218,5 +223,18 @@ describe('restTimerSince', () => {
     expect(restTimerSince({ sets: [] })).toBeUndefined();
     expect(restTimerSince({ sets: [set(100), { startedAt: 150 }] })).toBeUndefined();
     expect(restTimerSince({ closed: true, sets: [set(100)] })).toBeUndefined();
+  });
+});
+
+describe('HIIT set defaults', () => {
+  const hiit = (reps: string, weight: string): SetExerciseDraft => ({
+    ...newHiitExercise('time', 'Rower'),
+    sets: [{ ...startSet(1), segments: [{ id: 'g', reps, weight }] }],
+  });
+
+  it('the next set starts with the time (as m:ss) and level of the one before', () => {
+    expect(defaultSetReps(hiit('30', '8'), 12)).toBe('0:30');
+    expect(defaultSetWeight(hiit('30', '8'))).toBe('8');
+    expect(defaultSetReps(hiit('', '8'), 12)).toBe('');
   });
 });

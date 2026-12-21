@@ -155,7 +155,11 @@ export function Combobox(props: Props) {
                   {after}
                 </span>
                 <span class="option-meta">
-                  {option.type === 'weights' ? option.unit : 'cardio'}
+                  {option.type === 'weights'
+                    ? option.unit
+                    : option.type === 'hiit'
+                      ? 'HIIT'
+                      : 'cardio'}
                 </span>
               </li>
             );
