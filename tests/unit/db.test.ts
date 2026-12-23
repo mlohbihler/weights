@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getName, listNames, rebuildNames } from '../../src/db/names';
-import { openWeightsDb, type Db } from '../../src/db/schema';
+import { openDB } from 'idb';
+import { FIRST_LOCATION, openWeightsDb, type Db } from '../../src/db/schema';
 import {
   countWorkouts,
   deleteWorkout,
@@ -337,5 +338,46 @@ describe('exercise name cache', () => {
     await db.clear('exerciseNames');
     await rebuildNames(db);
     expect(await listNames(db)).toEqual(before);
+  });
+});
+
+describe('version 2 update', () => {
+  it('gives workouts saved before locations existed the first location', async () => {
+    const name = `test-${crypto.randomUUID()}`;
+    // A database as version 1 left it.
+    const v1 = await openDB(name, 1, {
+      upgrade(old) {
+        const workouts = old.createObjectStore('workouts', { keyPath: 'id' });
+        workouts.createIndex('order', ['date', 'startTime', 'id']);
+        old
+          .createObjectStore('exerciseNames', { keyPath: 'key' })
+          .createIndex('lastUsed', 'lastUsed');
+      },
+    });
+    await v1.put('workouts', { ...workout('a', '2026-11-01', '18:00', [chest]), updatedAt: 5 });
+    await v1.put('workouts', {
+      ...workout('b', '2026-11-02', '18:00', [chest]),
+      location: 'Home',
+      updatedAt: 6,
+    });
+    v1.close();
+
+    const updated = await openWeightsDb(name);
+    expect(await updated.get('workouts', 'a')).toMatchObject({
+      location: FIRST_LOCATION,
+      updatedAt: 5,
+    });
+    expect((await updated.get('workouts', 'b'))?.location).toBe('Home');
+    updated.close();
+    // Only once: a workout left without one later stays that way.
+    const again = await openWeightsDb(name);
+    await again.put('workouts', { ...workout('c', '2026-11-03', '18:00', [chest]), updatedAt: 7 });
+    again.close();
+    expect((await (await openWeightsDb(name)).get('workouts', 'c'))?.location).toBeUndefined();
+  });
+
+  it('a new database starts empty', async () => {
+    const fresh = await openWeightsDb(`test-${crypto.randomUUID()}`);
+    expect(await fresh.count('workouts')).toBe(0);
   });
 });

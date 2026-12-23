@@ -80,7 +80,7 @@ interface Workout {
 
 - **Scale:** expect years of workouts (thousands). Workouts are rarely deleted, so nothing is ever loaded all at once: the history reads one page at a time (`listWorkoutsPage`, 30 per page) with a cursor over the `order` index, newest first. `id` is part of the index so page boundaries are exact even when workouts share a date and start time. A test walks ~1,300 workouts across pages.
 - `exerciseNames` is a derived cache, updated in the same transaction as each workout save and rebuildable from `workouts`. Names are dropped when their last use is deleted.
-- Use `onupgradeneeded` with versioned migrations from the start.
+- Use `onupgradeneeded` with versioned migrations from the start. Version 2 gives every workout saved before locations existed the location "Centennial CC" (`FIRST_LOCATION`); one with a location already keeps it.
 - Call `navigator.storage.persist()` on first save so the browser is less likely to evict the data.
 
 ## 4. Autosave rules ("save as entered, but not if incomplete")
