@@ -440,8 +440,8 @@ select:focus {
   border: 1px solid transparent;
   border-radius: 10px;
 }
-.set.interval {
-  grid-template-columns: 1.4rem 1fr auto; /* number, fields, remove */
+.set.cardio {
+  grid-template-columns: 1fr; /* one set, so no number */
 }
 .set.incomplete {
   border-color: var(--border);
@@ -493,6 +493,10 @@ select:focus {
   position: absolute;
   top: calc(50% - 16px);
   left: calc(-0.4rem - 0.7rem - 16px);
+}
+/* Cardio has no set number to sit over, so its ✕ follows the fields. */
+.set.cardio .remove-drop {
+  position: static;
 }
 .segment input {
   width: 3rem;

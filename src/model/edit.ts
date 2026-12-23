@@ -242,10 +242,14 @@ export function mapCardioExercise(
   return mapExercise(d, exerciseId, (e) => (e.type === 'cardio' ? fn(e) : e));
 }
 
+/**
+ * + drop on a cardio exercise: adds a row (cardio is one set, its rows a time at a level
+ * and then drops), with the level of the row above filled in.
+ */
 export function addInterval(d: WorkoutDraft, exerciseId: string): WorkoutDraft {
   return mapCardioExercise(d, exerciseId, (e) => ({
     ...e,
-    intervals: [...e.intervals, newInterval()],
+    intervals: [...e.intervals, newInterval('', e.intervals[e.intervals.length - 1]?.value ?? '')],
   }));
 }
 
@@ -398,7 +402,12 @@ export function closeExercise(d: WorkoutDraft, exerciseId: string, now: number):
 
 /** Reopens a closed exercise. Its sets stay finished until a new one is started or edited. */
 export function openExercise(d: WorkoutDraft, exerciseId: string): WorkoutDraft {
-  return mapExercise(d, exerciseId, (e) => ({ ...e, closed: false }));
+  return mapExercise(d, exerciseId, (e) =>
+    // Cardio always shows its set's first row, even if Done dropped it as blank.
+    e.type === 'cardio' && e.intervals.length === 0
+      ? { ...e, closed: false, intervals: [newInterval()] }
+      : { ...e, closed: false },
+  );
 }
 
 /**

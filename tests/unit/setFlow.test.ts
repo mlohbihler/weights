@@ -237,4 +237,12 @@ describe('HIIT set defaults', () => {
     expect(defaultSetWeight(hiit('30', '8'))).toBe('8');
     expect(defaultSetReps(hiit('', '8'), 12)).toBe('');
   });
+
+  it('the first set starts at the level from last time', () => {
+    const fresh = newHiitExercise('time', 'Rower');
+    expect(defaultSetWeight(fresh, undefined, 9)).toBe('9');
+    expect(defaultSetWeight(fresh)).toBe('');
+    // A later set follows the set before, not last time.
+    expect(defaultSetWeight(hiit('30', '8'), undefined, 9)).toBe('8');
+  });
 });

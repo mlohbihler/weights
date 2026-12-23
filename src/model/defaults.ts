@@ -40,16 +40,23 @@ export function chooseUnit(exercise: WeightExerciseDraft, unit: Unit): WeightExe
  *   If the previous set has no valid weight, earlier sets are tried.
  * - First set, or no earlier set has a weight: the heaviest weight from the last
  *   workout with this exercise (`last`, from findLastUse), if the unit matches (it won't if the user switched units).
+ * - A HIIT exercise's "weight" is its level: the previous set's, or for the first set
+ *   `lastLevel`, the level it started at last time (from findLastLevel).
  * - Otherwise empty.
  */
-export function defaultSetWeight(exercise: SetExerciseDraft, last?: LastUse): string {
+export function defaultSetWeight(
+  exercise: SetExerciseDraft,
+  last?: LastUse,
+  lastLevel?: number,
+): string {
   for (let i = exercise.sets.length - 1; i >= 0; i--) {
     const weights = (exercise.sets[i]?.segments ?? [])
       .map((s) => parseAmount(s.weight))
       .filter((w): w is number => w !== null);
     if (weights.length > 0) return String(Math.min(...weights));
   }
-  return exercise.type === 'weights' && last?.unit === exercise.unit ? String(last.maxWeight) : '';
+  if (exercise.type === 'hiit') return lastLevel === undefined ? '' : String(lastLevel);
+  return last?.unit === exercise.unit ? String(last.maxWeight) : '';
 }
 
 /**

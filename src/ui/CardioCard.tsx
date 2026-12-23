@@ -51,29 +51,19 @@ export function CardioCard({
     });
   }
 
-  function removeRow(intervalId: string, index: number) {
+  /** Removes a drop (any row but the first), with Undo. */
+  function removeDrop(intervalId: string) {
     const { draft, restore } = removeInterval(editor.draft.value, ex.id, intervalId);
     editor.update(() => draft);
-    showToast(`Removed interval ${index + 1}`, {
-      label: 'Undo',
-      run: () => editor.update(restore),
-    });
+    showToast('Removed drop', { label: 'Undo', run: () => editor.update(restore) });
   }
 
   if (ex.closed) {
-    const n = ex.intervals.length;
-    const unstarted = isFresh(ex); // e.g. a copy, with one blank interval
-
+    const unstarted = isFresh(ex); // e.g. a copy, with one blank row
     return (
       <ClosedExercise
         name={ex.name}
-        summary={
-          unstarted
-            ? undefined
-            : total > 0
-              ? formatDuration(total)
-              : `${n} interval${n === 1 ? '' : 's'}`
-        }
+        summary={unstarted ? undefined : total > 0 ? formatDuration(total) : '–'}
         onOpen={() => {
           editor.update((d) => openExercise(d, ex.id));
           focusLater(`[data-exercise-id="${ex.id}"] .start-set`);
@@ -81,22 +71,25 @@ export function CardioCard({
       >
         {!unstarted && (
           <ol class="sets">
-            {ex.intervals.map((iv, i) => (
-              <li key={iv.id} class="set compact">
-                <span class="set-number">{i + 1}</span>
-                <span class="summary-text">
-                  <span class="summary-part">
-                    {iv.duration || '–'} <span class="at">at</span> {iv.value || '–'}{' '}
-                    <span class="unit">level</span>
+            <li class="set compact cardio">
+              <span class="summary-text">
+                {ex.intervals.map((iv) => (
+                  <span key={iv.id} class="summary-part">
+                    {iv.duration || '–'} <span class="at">at</span> <span class="unit">level</span>{' '}
+                    {iv.value || '–'}
                   </span>
-                </span>
-              </li>
-            ))}
+                ))}
+              </span>
+            </li>
           </ol>
         )}
       </ClosedExercise>
     );
   }
+
+  const complete = ex.intervals.every(
+    (iv) => parseDuration(iv.duration) !== null && parseAmount(iv.value) !== null,
+  );
 
   return (
     <section class="exercise-card" aria-label={ex.name || 'New exercise'}>
@@ -126,83 +119,80 @@ export function CardioCard({
       </div>
       <TypeToggle editor={editor} exercise={ex} />
 
-      {ex.intervals.length > 0 && (
-        <ol class="sets">
-          {ex.intervals.map((iv, i) => {
-            const prev = ex.intervals[i - 1];
-            const complete = parseDuration(iv.duration) !== null && parseAmount(iv.value) !== null;
-            return (
-              <li key={iv.id} class={`set interval ${complete ? '' : 'incomplete'}`}>
-                <span class="set-number" aria-hidden="true">
-                  {i + 1}
-                </span>
-                <div class="set-body">
-                  <div class="segment">
-                    <input
-                      class="duration"
-                      type="text"
-                      inputMode="decimal"
-                      value={iv.duration}
-                      placeholder={prev?.duration || 'm:ss'}
-                      aria-label={`Interval ${i + 1} duration`}
-                      onInput={(e) => {
-                        const value = e.currentTarget.value;
-                        editor.update((d) => editInterval(d, ex.id, iv.id, 'duration', value));
-                      }}
-                      onBlur={(e) => {
-                        // Show what was understood: "90" or "1.30" becomes "1:30".
-                        const seconds = parseDuration(e.currentTarget.value);
-                        if (seconds !== null) {
-                          const formatted = formatDuration(seconds);
-                          editor.update((d) =>
-                            editInterval(d, ex.id, iv.id, 'duration', formatted),
-                          );
-                        }
-                      }}
-                    />
-                    <span class="at">at</span>
-                    <input
-                      class="weight"
-                      type="text"
-                      inputMode="decimal"
-                      value={iv.value}
-                      placeholder={prev?.value || 'level'}
-                      aria-label={`Interval ${i + 1} level`}
-                      onInput={(e) => {
-                        const value = e.currentTarget.value;
-                        editor.update((d) => editInterval(d, ex.id, iv.id, 'value', value));
-                      }}
-                    />
-                  </div>
+      {/* Cardio is a single set: a time at a level, then any drops, one per line. */}
+      <ol class="sets">
+        <li class={`set cardio ${complete ? '' : 'incomplete'}`}>
+          <div class="set-body">
+            {ex.intervals.map((iv, i) => {
+              const prev = ex.intervals[i - 1];
+              return (
+                <div class="segment" key={iv.id}>
+                  <input
+                    class="duration"
+                    type="text"
+                    inputMode="decimal"
+                    value={iv.duration}
+                    placeholder={prev?.duration || 'm:ss'}
+                    aria-label={i === 0 ? 'Duration' : `Drop ${i} duration`}
+                    onInput={(e) => {
+                      const value = e.currentTarget.value;
+                      editor.update((d) => editInterval(d, ex.id, iv.id, 'duration', value));
+                    }}
+                    onBlur={(e) => {
+                      // Show what was understood: "90" or "1.30" becomes "1:30".
+                      const seconds = parseDuration(e.currentTarget.value);
+                      if (seconds !== null) {
+                        const formatted = formatDuration(seconds);
+                        editor.update((d) => editInterval(d, ex.id, iv.id, 'duration', formatted));
+                      }
+                    }}
+                  />
+                  <span class="at">at</span>
+                  <input
+                    class="weight"
+                    type="text"
+                    inputMode="decimal"
+                    value={iv.value}
+                    placeholder={prev?.value || 'level'}
+                    aria-label={i === 0 ? 'Level' : `Drop ${i} level`}
+                    onInput={(e) => {
+                      const value = e.currentTarget.value;
+                      editor.update((d) => editInterval(d, ex.id, iv.id, 'value', value));
+                    }}
+                  />
+                  {i > 0 && i === ex.intervals.length - 1 && (
+                    // Only the latest drop, so drops come off in order.
+                    <button
+                      type="button"
+                      class="icon-button tiny remove-drop"
+                      aria-label={`Remove drop ${i}`}
+                      onClick={() => removeDrop(iv.id)}
+                    >
+                      <Icon name="close" size={16} />
+                    </button>
+                  )}
                 </div>
-                <div class="set-actions">
-                  <button
-                    type="button"
-                    class="icon-button tiny"
-                    aria-label={`Remove interval ${i + 1}`}
-                    onClick={() => removeRow(iv.id, i)}
-                  >
-                    <Icon name="close" size={16} />
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      )}
+              );
+            })}
+            <div class="set-footer">
+              <button
+                type="button"
+                class="link small"
+                onClick={() => editor.update((d) => addInterval(d, ex.id))}
+              >
+                + drop
+              </button>
+            </div>
+          </div>
+        </li>
+      </ol>
       {total > 0 && <p class="hint total">Total {formatDuration(total)}</p>}
 
       <div class="card-actions">
+        {/* Entering the set is all there is, so Done is the next step. */}
         <button
           type="button"
           class="button start-set"
-          onClick={() => editor.update((d) => addInterval(d, ex.id))}
-        >
-          + Interval
-        </button>
-        <button
-          type="button"
-          class="button card-done"
           onClick={() => {
             editor.update((d) => closeExercise(d, ex.id, Date.now()));
             focusLater(`[data-exercise-id="${ex.id}"] .closed-head`);

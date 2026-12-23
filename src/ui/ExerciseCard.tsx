@@ -79,6 +79,8 @@ export function ExerciseCard({
    * result (from before the name, date or start time changed) is never used.
    */
   const lookup = useRef<{ key: string; result: Promise<LastUse | undefined> } | null>(null);
+  /** Same, for a HIIT exercise's last level (see lastLevel). */
+  const levelLookup = useRef<{ key: string; result: Promise<number | undefined> } | null>(null);
   /** Earlier sets reopened for a correction (see SetRow's editable). */
   const [reopened, setReopened] = useState<ReadonlySet<string>>(new Set());
   const key = nameKey(ex.name);
@@ -106,6 +108,25 @@ export function ExerciseCard({
       lookup.current = { key: cacheKey, result };
     }
     return lookup.current.result;
+  }
+
+  /** The level a HIIT exercise started at last time, cached like lastUse. */
+  function lastLevel(): Promise<number | undefined> {
+    const d = editor.draft.value;
+    const current = d.exercises.find((x) => x.id === ex.id);
+    const name = current ? nameKey(current.name) : '';
+    if (!name) return Promise.resolve(undefined);
+    const cacheKey = `${name}|${d.date}|${d.startTime}|${d.id}`;
+    if (levelLookup.current?.key !== cacheKey) {
+      const result = getDb()
+        .then((db) => findLastLevel(db, name, [d.date, d.startTime, d.id]))
+        .catch((e: unknown) => {
+          console.error('Last-level lookup failed', e);
+          return undefined;
+        });
+      levelLookup.current = { key: cacheKey, result };
+    }
+    return levelLookup.current.result;
   }
 
   // Once the name settles, apply last time's unit (the weight default is applied by
@@ -140,13 +161,10 @@ export function ExerciseCard({
     if (!key || !unstarted) return;
     let live = true;
     const timer = setTimeout(() => {
-      const d = editor.draft.value;
       // Together, so the line appears once, complete.
       const found =
         ex.type === 'hiit'
-          ? getDb()
-              .then((db) => findLastLevel(db, key, [d.date, d.startTime, d.id]))
-              .then((lastLevel) => ({ lastLevel }))
+          ? lastLevel().then((level) => ({ lastLevel: level }))
           : Promise.all([getDb().then((db) => findMaxWeight(db, key)), lastUse()]).then(
               ([max, last]) => ({ max, last }),
             );
@@ -165,13 +183,15 @@ export function ExerciseCard({
 
   /**
    * Start set: records the start time at the tap, then (after the last-use lookup, which is
-   * usually already done) applies the unit default and adds the set with its weight default.
+   * usually already done) applies the unit default and adds the set with its weight default
+   * (for HIIT, the level: last time's for the first set).
    */
   async function startNewSet() {
     const now = Date.now();
     // Starting a set closes any earlier set reopened for a correction.
     setReopened(new Set());
-    const found = await lastUse();
+    const isHiit = editor.draft.value.exercises.find((x) => x.id === ex.id)?.type === 'hiit';
+    const [found, level] = await Promise.all([lastUse(), isHiit ? lastLevel() : undefined]);
     editor.update((d) =>
       mapSetExercise(d, ex.id, (e) => {
         const withUnit =
@@ -184,7 +204,7 @@ export function ExerciseCard({
             ...withUnit.sets.map((s) => (s.done ? s : { ...s, done: true })),
             startSet(
               now,
-              defaultSetWeight(withUnit, found),
+              defaultSetWeight(withUnit, found, level),
               // The Reps in a first set setting is for weights only.
               defaultSetReps(withUnit, e.type === 'weights' ? settings.value.firstSetReps : 0),
             ),

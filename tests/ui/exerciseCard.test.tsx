@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDb } from '../../src/db/instance';
 import { saveWorkout } from '../../src/db/workouts';
-import { newWeightExercise, type WorkoutDraft } from '../../src/model/draft';
+import { newCardioExercise, newWeightExercise, type WorkoutDraft } from '../../src/model/draft';
 import type { ExerciseName } from '../../src/model/types';
 import { toDraft } from '../../src/model/validate';
 import { createEditor, type Editor } from '../../src/state/editor';
@@ -510,7 +510,7 @@ describe('HIIT', () => {
     ).toBeTruthy();
   });
 
-  it('an unstarted one shows the level it started at last time', async () => {
+  it('an unstarted one shows the level it started at last time, and starts there', async () => {
     const db = await getDb();
     await saveWorkout(db, {
       id: 'prev',
@@ -533,6 +533,9 @@ describe('HIIT', () => {
     render(<Harness editor={editor} />);
     expect(await screen.findByText('Last level 8')).toBeTruthy();
     expect(screen.queryByText(/^Max /)).toBeNull();
+    // The first set starts at that level.
+    await userEvent.click(screen.getByRole('button', { name: 'Start set 1' }));
+    expect(await screen.findByLabelText('Set 1 level')).toHaveProperty('value', '8');
   });
 
   it('can be picked with the type toggle', async () => {
@@ -545,6 +548,38 @@ describe('HIIT', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'HIIT' }));
     expect(editor.draft.value.exercises[0]).toMatchObject({ type: 'hiit', measure: 'time' });
     expect(screen.getByRole('combobox', { name: 'Time or distance' })).toBeTruthy();
+  });
+});
+
+describe('cardio', () => {
+  it('is one set: a time at a level, then drops, each starting at the level above', async () => {
+    editor = createEditor(
+      await getDb(),
+      {
+        id: 'w',
+        date: '2026-11-27',
+        startTime: '18:00',
+        endTime: '',
+        exercises: [{ ...newCardioExercise('Bike'), id: 'c', typeChosen: true }],
+      },
+      { existing: false },
+    );
+    render(<Harness editor={editor} />);
+    const card = () => screen.getByRole('region', { name: 'Bike' });
+    await userEvent.type(within(card()).getByLabelText('Duration'), '3');
+    await userEvent.type(within(card()).getByLabelText('Level'), '10');
+    await userEvent.click(within(card()).getByRole('button', { name: '+ drop' }));
+    expect(within(card()).getByLabelText('Drop 1 level')).toHaveProperty('value', '10');
+    await userEvent.type(within(card()).getByLabelText('Drop 1 duration'), '2');
+    await userEvent.click(within(card()).getByRole('button', { name: '+ drop' }));
+    // Only the latest drop can be removed, with Undo.
+    expect(within(card()).queryByRole('button', { name: 'Remove drop 1' })).toBeNull();
+    await userEvent.click(within(card()).getByRole('button', { name: 'Remove drop 2' }));
+    expect(within(card()).queryByLabelText('Drop 2 duration')).toBeNull();
+    expect(screen.getByText('Total 5:00')).toBeTruthy();
+
+    await userEvent.click(within(card()).getByRole('button', { name: 'Done' }));
+    expect(card().textContent).toBe('Bike5:00Edit3:00 at level 102:00 at level 10');
   });
 });
 
@@ -684,7 +719,8 @@ describe('Done', () => {
     const bike = () => screen.getByRole('region', { name: 'Bike' });
     expect(bike().textContent).toBe('BikeOpen');
     await userEvent.click(within(bike()).getByRole('button', { name: /^Bike/ }));
-    expect(within(bike()).getByRole('button', { name: '+ Interval' })).toBeTruthy();
+    // Opened with its set's first row, even though it had none saved.
+    expect(within(bike()).getByLabelText('Duration')).toBeTruthy();
   });
 });
 
