@@ -129,7 +129,10 @@ function WorkoutCard({ workout: w }: { workout: Workout }) {
   return (
     <a class="card" href={`#/workout/${w.id}`}>
       <div class="card-top">
-        <span class="card-day">{formatDay(w.date)}</span>
+        <span class="card-day">
+          {formatDay(w.date)}
+          {w.location && <span class="card-location"> · {w.location}</span>}
+        </span>
         <span class="card-time">
           {formatTimeRange(w)}
           {!w.endTime && <span class="badge">In progress</span>}

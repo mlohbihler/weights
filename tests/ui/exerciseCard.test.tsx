@@ -309,6 +309,27 @@ describe('Start set', () => {
     expect(e?.type === 'weights' && e.unit).toBe('lb');
     expect(sets()[0]?.segments[0]?.weight).toBe('185');
   });
+
+  it('adds one set for a double tap made while the lookup runs', async () => {
+    editor = createEditor(
+      await getDb(),
+      {
+        id: 'w',
+        date: '2026-11-27',
+        startTime: '18:00',
+        endTime: '',
+        exercises: [{ id: 'e', name: 'Bench', type: 'weights', unit: 'kg', sets: [] }],
+      },
+      { existing: false },
+    );
+    render(<Harness editor={editor} />);
+    const start = screen.getByRole('button', { name: 'Start set 1' });
+    fireEvent.click(start, { detail: 1 });
+    fireEvent.click(start, { detail: 1 });
+    await waitFor(() => expect(sets()).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(sets()).toHaveLength(1);
+  });
 });
 
 describe('max weight', () => {

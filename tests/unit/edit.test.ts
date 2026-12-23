@@ -13,8 +13,10 @@ import {
   editInterval,
   isFresh,
   isUntouchedCopy,
+  mapExercise,
   closeExercise,
   endLatestSet,
+  finishOpenSets,
   finishSet,
   openExercise,
   removeCopies,
@@ -217,13 +219,39 @@ describe('closing an exercise (Done)', () => {
     expect(openExercise(closed, 'e').exercises[0]).toMatchObject({ closed: false });
   });
 
-  it('drops blank intervals of a cardio exercise', () => {
+  it('keeps only the cardio rows that can be saved (a time and a level)', () => {
     let d = addExercise(base(), { ...newCardioExercise('Bike'), id: 'c' });
+    const rows = () => (d.exercises[0]?.type === 'cardio' ? d.exercises[0].intervals : []);
+    d = editInterval(d, 'c', rows()[0]?.id ?? '', 'duration', '5:00');
+    d = editInterval(d, 'c', rows()[0]?.id ?? '', 'value', '10');
+    d = addInterval(d, 'c'); // a drop with only its pre-filled level
     d = addInterval(d, 'c');
-    const [first] = d.exercises[0]?.type === 'cardio' ? d.exercises[0].intervals : [];
-    d = editInterval(d, 'c', first?.id ?? '', 'duration', '5:00');
+    d = editInterval(d, 'c', rows()[2]?.id ?? '', 'duration', '2:00');
+    d = editInterval(d, 'c', rows()[2]?.id ?? '', 'value', '');
     const closed = closeExercise(d, 'c', 9_000).exercises[0];
     expect(closed?.type === 'cardio' && closed.intervals.map((i) => i.duration)).toEqual(['5:00']);
+  });
+});
+
+describe('finishOpenSets', () => {
+  it('finishes sets done as they were filled in, and leaves ones missing a value', () => {
+    let d = withSets(); // s1 and s2 started at 100 kg, no reps
+    const firstSegment = sets(d)[0]?.segments[0]?.id ?? '';
+    d = mapExercise(d, 'e', (e) =>
+      e.type === 'cardio'
+        ? e
+        : {
+            ...e,
+            sets: e.sets.map((s) => ({
+              ...s,
+              segments: s.segments.map((g) => (g.id === firstSegment ? { ...g, reps: '12' } : g)),
+            })),
+          },
+    );
+    const finished = sets(finishOpenSets(d, 9_000));
+    expect(finished[0]).toMatchObject({ id: 's1', endedAt: 9_000, done: true });
+    expect(finished[1]?.endedAt).toBeUndefined(); // no reps: can't be saved, left to fix
+    expect(finished[1]?.done).toBeUndefined();
   });
 });
 
@@ -273,9 +301,25 @@ describe('resolveDuplicate', () => {
     expect(names(r?.draft)).toEqual(['Row']);
   });
 
-  it('never removes one with sets or an earlier name: the old name comes back', () => {
-    const withSets = workout(named('a', 'Row'), named('b', 'Row', [startSet(1)]));
-    expect(names(resolveDuplicate(withSets, 'b', '')?.draft)).toEqual(['Row', '']);
+  it("gives a new exercise's sets to the existing one, in the order they were started", () => {
+    const a = named('a', 'Row', [{ ...startSet(3000), id: 'later' }]);
+    const b = named('b', 'Row', [{ ...startSet(1000), id: 'earlier' }]);
+    const r = resolveDuplicate(workout(a, b), 'b', '');
+    expect(r).toMatchObject({ removed: true, merged: true, existing: { id: 'a' } });
+    const kept = r?.draft.exercises;
+    expect(kept?.map((e) => e.name)).toEqual(['Row']);
+    expect(kept?.[0]?.type !== 'cardio' && kept?.[0]?.sets.map((s) => s.id)).toEqual([
+      'earlier',
+      'later',
+    ]);
+  });
+
+  it('keeps sets that would mean something else, or an earlier name: the old name comes back', () => {
+    const lb = { ...named('b', 'Row', [startSet(1)]), unit: 'lb' as const };
+    expect(names(resolveDuplicate(workout(named('a', 'Row'), lb), 'b', '')?.draft)).toEqual([
+      'Row',
+      '',
+    ]);
     const renamed = workout(named('a', 'Row'), named('b', 'Row'));
     expect(names(resolveDuplicate(renamed, 'b', 'Curl')?.draft)).toEqual(['Row', 'Curl']);
   });

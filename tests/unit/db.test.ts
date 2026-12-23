@@ -9,6 +9,7 @@ import {
   findMaxWeight,
   findPreviousWorkout,
   getWorkout,
+  listLocations,
   listWorkoutsPage,
   saveWorkout,
 } from '../../src/db/workouts';
@@ -246,6 +247,17 @@ describe('findMaxWeight', () => {
     );
     expect(await findMaxWeight(db, 'Chest press')).toBeUndefined();
     expect(await findMaxWeight(db, '')).toBeUndefined();
+  });
+});
+
+describe('listLocations', () => {
+  it('lists each location once, most recent first', async () => {
+    await saveWorkout(db, { ...workout('a', '2026-11-01', '18:00', [chest]), location: 'Gym' });
+    await saveWorkout(db, { ...workout('b', '2026-11-03', '18:00', [chest]), location: 'Home' });
+    await saveWorkout(db, workout('c', '2026-11-04', '18:00', [chest]));
+    await saveWorkout(db, { ...workout('d', '2026-11-05', '18:00', [chest]), location: 'gym' });
+    expect(await listLocations(db)).toEqual(['gym', 'Home']);
+    expect(await listLocations(db, 1)).toEqual(['gym']);
   });
 });
 

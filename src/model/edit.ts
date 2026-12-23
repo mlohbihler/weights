@@ -13,7 +13,7 @@ import type {
   WeightExerciseDraft,
   WorkoutDraft,
 } from './draft';
-import { parseAmount, parseHiitAmount, parseReps } from './parse';
+import { parseAmount, parseDuration, parseHiitAmount, parseReps } from './parse';
 import type { ExerciseType, HiitMeasure, Unit } from './types';
 import { nameKey } from './validate';
 import {
@@ -143,26 +143,52 @@ export function findSameName(d: WorkoutDraft, exerciseId: string): ExerciseDraft
 
 /**
  * Called when the user finishes naming an exercise. If the workout already has one with
- * that name, undoes the duplicate and returns the existing one: a new exercise with
- * nothing in it is removed; one that already had a name or has entries goes back to
- * `previousName`, so nothing is lost. Returns null if the name is fine, or wasn't changed.
+ * that name, undoes the duplicate and returns the existing one:
+ * - a new exercise with nothing in it is removed;
+ * - a new exercise with sets that fit the existing one (same type, unit or time/distance)
+ *   gives them to it, in the order they were started, and is removed (`merged`);
+ * - otherwise it goes back to `previousName`, so nothing is lost.
+ * Returns null if the name is fine, or wasn't changed.
  */
 export function resolveDuplicate(
   d: WorkoutDraft,
   exerciseId: string,
   previousName: string,
-): { draft: WorkoutDraft; existing: ExerciseDraft; removed: boolean } | null {
+): {
+  draft: WorkoutDraft;
+  existing: ExerciseDraft;
+  removed: boolean;
+  merged: boolean;
+} | null {
   const exercise = d.exercises.find((e) => e.id === exerciseId);
   const existing = findSameName(d, exerciseId);
   if (!exercise || !existing || nameKey(exercise.name) === nameKey(previousName)) return null;
-  const removed = !nameKey(previousName) && isFresh(exercise);
+  const isNew = !nameKey(previousName);
+  if (isNew && isFresh(exercise)) {
+    return { draft: removeExercise(d, exerciseId).draft, existing, removed: true, merged: false };
+  }
+  if (isNew && fitsInto(exercise, existing)) {
+    const moved = exercise.type === 'cardio' ? [] : exercise.sets;
+    const draft = mapSetExercise(removeExercise(d, exerciseId).draft, existing.id, (e) => ({
+      ...e,
+      closed: false,
+      sets: [...e.sets, ...moved].sort((a, b) => a.startedAt - b.startedAt),
+    }));
+    return { draft, existing, removed: true, merged: true };
+  }
   return {
-    draft: removed
-      ? removeExercise(d, exerciseId).draft
-      : mapExercise(d, exerciseId, (e) => ({ ...e, name: previousName })),
+    draft: mapExercise(d, exerciseId, (e) => ({ ...e, name: previousName })),
     existing,
-    removed,
+    removed: false,
+    merged: false,
   };
+}
+
+/** Whether an exercise's sets mean the same in `target` (same type, unit or time/distance). */
+function fitsInto(e: ExerciseDraft, target: ExerciseDraft): boolean {
+  if (e.type === 'weights' && target.type === 'weights') return e.unit === target.unit;
+  if (e.type === 'hiit' && target.type === 'hiit') return e.measure === target.measure;
+  return false;
 }
 
 /** An untouched exercise needn't come back if its name has been added again meanwhile. */
@@ -383,10 +409,13 @@ export function finishSet(
 export function closeExercise(d: WorkoutDraft, exerciseId: string, now: number): WorkoutDraft {
   return mapExercise(d, exerciseId, (e) => {
     if (e.type === 'cardio') {
+      // Only rows that can be saved (a time and a level), as unfinished sets go for weights.
       return {
         ...e,
         closed: true,
-        intervals: e.intervals.filter((i) => i.duration.trim() || i.value.trim()),
+        intervals: e.intervals.filter(
+          (i) => parseDuration(i.duration) !== null && parseAmount(i.value) !== null,
+        ),
       };
     }
     const sets = e.sets
@@ -398,6 +427,27 @@ export function closeExercise(d: WorkoutDraft, exerciseId: string, now: number):
       sets,
     };
   });
+}
+
+/**
+ * Finishes every set still being entered whose fields are all filled in (finishSet), for
+ * End workout and leaving the workout: a set done as it was pre-filled has no end time
+ * yet, and would otherwise never be saved. Sets missing a value are left as they are.
+ */
+export function finishOpenSets(d: WorkoutDraft, now: number): WorkoutDraft {
+  return {
+    ...d,
+    exercises: d.exercises.map((e) =>
+      e.type === 'cardio' || e.sets.every((s) => s.done)
+        ? e
+        : {
+            ...e,
+            sets: e.sets.map((s) =>
+              s.done ? s : (finishSet(s, now, (g) => segmentComplete(e, g)) ?? s),
+            ),
+          },
+    ),
+  };
 }
 
 /** Reopens a closed exercise. Its sets stay finished until a new one is started or edited. */

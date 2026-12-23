@@ -234,6 +234,22 @@ describe('toPersistable with exercises copied from the last workout', () => {
   });
 });
 
+describe('location', () => {
+  it('is saved trimmed, left out when blank, and comes back when loaded', () => {
+    const saved = toPersistable({ ...exampleDraft(), location: '  Home   gym ' });
+    expect(saved?.location).toBe('Home gym');
+    expect(saved && toDraft(saved).location).toBe('Home gym');
+    expect(toPersistable({ ...exampleDraft(), location: '   ' })).not.toHaveProperty('location');
+    expect(toDraft({ ...exampleData(), exercises: [] }).location).toBeUndefined();
+  });
+});
+
+const exampleData = () => {
+  const data = toPersistable(exampleDraft());
+  if (!data) throw new Error('fixture');
+  return data;
+};
+
 describe('toDraft', () => {
   it('round-trips through toPersistable', () => {
     const data = toPersistable({ ...exampleDraft(), endTime: '19:05', endedAt: 1000 });

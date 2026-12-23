@@ -87,6 +87,8 @@ export function toPersistable(
   const exercises = d.exercises.map(persistExercise).filter(notNull);
   if (!allowEmpty && !d.exercises.some(startsWorkout)) return null;
   const w: WorkoutData = { id: d.id, date: d.date, startTime: d.startTime, exercises };
+  const location = normalizeName(d.location ?? '');
+  if (location) w.location = location;
   if (isValidTime(d.endTime)) {
     w.endTime = d.endTime;
     if (d.endedAt !== undefined) w.endedAt = d.endedAt;
@@ -114,6 +116,7 @@ export function toDraft(w: WorkoutData): WorkoutDraft {
     exercises: w.exercises.map(exerciseToDraft),
   };
   if (w.endedAt !== undefined) draft.endedAt = w.endedAt;
+  if (w.location) draft.location = w.location;
   return draft;
 }
 

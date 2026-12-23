@@ -154,7 +154,7 @@ describe('a new workout', () => {
     expect(exerciseNames()).toEqual(['Squat', 'Bike', 'Curl']);
     // Each is a single line until it's pressed, with no rows (cardio has a blank interval).
     expect(card('Bike').textContent).toBe('BikeOpen');
-    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Exercise name' })).toBeNull();
     expect(screen.getByText('Start a set to begin the workout.')).toBeTruthy();
 
     // An edit that isn't an entry (here the start time) still stores nothing.

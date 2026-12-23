@@ -202,3 +202,20 @@ export async function findLastLevel(
   await tx.done;
   return found;
 }
+
+/**
+ * Locations of saved workouts, most recent first, each once (matched ignoring case and
+ * extra spaces), for the location field's suggestions. Stops after `limit`.
+ */
+export async function listLocations(db: Db, limit = 20): Promise<string[]> {
+  const found = new Map<string, string>();
+  const tx = db.transaction('workouts');
+  let cursor = await tx.store.index('order').openCursor(null, 'prev');
+  while (cursor && found.size < limit) {
+    const location = cursor.value.location;
+    if (location && !found.has(nameKey(location))) found.set(nameKey(location), location);
+    cursor = await cursor.continue();
+  }
+  await tx.done;
+  return [...found.values()];
+}

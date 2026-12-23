@@ -3,6 +3,7 @@ import { requestPersistentStorage } from '../db/persist';
 import type { Db } from '../db/schema';
 import { saveWorkout } from '../db/workouts';
 import type { WorkoutDraft } from '../model/draft';
+import { finishOpenSets } from '../model/edit';
 import { samePersisted, toPersistable } from '../model/validate';
 import type { WorkoutData } from '../model/types';
 
@@ -23,8 +24,10 @@ export interface Editor {
   /** Saves now (if anything changed) and resolves when done. */
   flush(): Promise<void>;
   /**
-   * Stops autosaving. With save: false (used before deleting the workout) pending changes
-   * are dropped; resolves once any save already in flight has finished.
+   * Stops taking edits, finishes sets done as they were filled in, and saves. With
+   * save: false (used before deleting the workout) pending changes are dropped instead.
+   * Resolves once the save is done; if it failed, status stays 'error' and it keeps
+   * retrying in the background.
    */
   dispose(opts?: { save?: boolean }): Promise<void>;
 }
@@ -64,7 +67,36 @@ export function createEditor(db: Db, initial: WorkoutDraft, opts: EditorOptions)
     : null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let chain: Promise<void> = Promise.resolve();
+  /** No more edits are taken (dispose was called). */
+  let closed = false;
+  /** No more saves either. */
   let disposed = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * After a save that failed while leaving, keeps trying in the background (the edits are
+   * only in memory now) until one works. The editor stays registered meanwhile, so an
+   * update's flushAllEditors tries it too.
+   */
+  function retryLater(attempt: number) {
+    retry = setTimeout(
+      () => {
+        void flush().then(() => {
+          if (disposed) return;
+          if (status.value === 'error') retryLater(attempt + 1);
+          else finish();
+        });
+      },
+      Math.min(2000 * attempt, 30_000),
+    );
+  }
+
+  function finish() {
+    active.delete(editor);
+    disposed = true;
+    clearTimeout(timer);
+    clearTimeout(retry);
+  }
 
   async function saveNow(): Promise<void> {
     if (disposed) return;
@@ -117,7 +149,7 @@ export function createEditor(db: Db, initial: WorkoutDraft, opts: EditorOptions)
     status,
     persisted,
     update(fn) {
-      if (disposed) return;
+      if (closed) return;
       draft.value = fn(draft.value);
       clearTimeout(timer);
       timer = setTimeout(() => void flush(), debounceMs);
@@ -128,10 +160,17 @@ export function createEditor(db: Db, initial: WorkoutDraft, opts: EditorOptions)
         document.removeEventListener('visibilitychange', onHide);
         window.removeEventListener('pagehide', onPageHide);
       }
-      active.delete(editor);
-      if (save) await flush();
-      disposed = true;
-      clearTimeout(timer);
+      closed = true;
+      if (save) {
+        // A set done as it was filled in counts as done (see finishOpenSets).
+        draft.value = finishOpenSets(draft.value, Date.now());
+        await flush();
+        if (status.value === 'error') {
+          retryLater(1);
+          return;
+        }
+      }
+      finish();
       await chain;
     },
   };

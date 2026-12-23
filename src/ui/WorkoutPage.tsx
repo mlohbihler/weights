@@ -7,7 +7,7 @@ import { toDraft } from '../model/validate';
 import { hasNavigated, navigate } from '../router';
 import { createEditor, type Editor as EditorStore } from '../state/editor';
 import { Editor } from './Editor';
-import { dismissToast } from './toastStore';
+import { dismissToast, showToast } from './toastStore';
 
 /** A new workout, starting with the last workout's exercises (see copyExercisesFrom). */
 async function newDraft(db: Db): Promise<WorkoutDraft> {
@@ -22,6 +22,15 @@ async function newDraft(db: Db): Promise<WorkoutDraft> {
     console.error('Could not read the last workout', e);
     return draft;
   }
+}
+
+/** Saves and closes an editor; says so if the save failed (it keeps retrying). */
+function leave(editor: EditorStore) {
+  void editor.dispose().then(() => {
+    if (editor.status.value === 'error') {
+      showToast("Couldn't save the workout. Trying again…", undefined, 8000);
+    }
+  });
 }
 
 /**
@@ -43,7 +52,7 @@ export function WorkoutPage({ id }: { id?: string }) {
     () => () => {
       unmounted.current = true;
       dismissToast();
-      void current.current?.dispose();
+      if (current.current) leave(current.current);
     },
     [],
   );
@@ -81,7 +90,7 @@ export function WorkoutPage({ id }: { id?: string }) {
       current.current = created;
       setEditor(created);
       // Moving to another workout: save and close the one being left.
-      if (previous) void previous.dispose();
+      if (previous) leave(previous);
     })();
     return () => {
       live = false;

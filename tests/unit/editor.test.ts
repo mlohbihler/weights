@@ -5,7 +5,7 @@ import { getWorkout } from '../../src/db/workouts';
 import type { WorkoutDraft } from '../../src/model/draft';
 import { copyExercisesFrom, newWeightExercise, startSet } from '../../src/model/draft';
 import { addExercise, addSet, editSegment, mapExercise } from '../../src/model/edit';
-import { createEditor } from '../../src/state/editor';
+import { activeEditorCount, createEditor } from '../../src/state/editor';
 
 let db: Db;
 beforeEach(async () => {
@@ -135,6 +135,43 @@ describe('editor autosave', () => {
     ed.update((d) => addExercise(d, { ...newWeightExercise('kg', 'Bench'), id: 'e2' }));
     await ed.flush();
     expect(await getWorkout(db, 'w')).toBeUndefined();
+  });
+
+  it('dispose saves a set done as it was filled in', async () => {
+    const ed = createEditor(db, empty(), { existing: false, debounceMs: 10_000 });
+    ed.update((d) => addExercise(d, { ...newWeightExercise('kg', 'Squat'), id: 'e' }));
+    ed.update((d) => addSet(d, 'e', startSet(1000, '100', '12')));
+    await ed.dispose();
+    const saved = (await getWorkout(db, 'w'))?.exercises[0];
+    expect(saved?.type === 'weights' && saved.sets.map((s) => s.segments)).toEqual([
+      [{ reps: 12, weight: 100 }],
+    ]);
+  });
+
+  it('keeps retrying a save that failed while leaving, until it works', async () => {
+    const ed = createEditor(db, empty(), { existing: false, debounceMs: 10_000 });
+    ed.update((d) => addExercise(d, { ...newWeightExercise('kg', 'Squat'), id: 'e' }));
+    const transaction = db.transaction.bind(db);
+    let failing = true;
+    const spy = vi.spyOn(db, 'transaction').mockImplementation(((
+      ...args: Parameters<Db['transaction']>
+    ) => {
+      if (failing) throw new Error('disk full');
+      return transaction(...args);
+    }) as Db['transaction']);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await ed.dispose();
+      expect(ed.status.value).toBe('error');
+      expect(activeEditorCount()).toBeGreaterThan(0);
+      ed.update((d) => ({ ...d, startTime: '19:00' })); // closed: ignored
+      failing = false;
+      await vi.waitFor(() => expect(ed.status.value).toBe('saved'), { timeout: 4000 });
+      expect((await getWorkout(db, 'w'))?.startTime).toBe('18:00');
+    } finally {
+      spy.mockRestore();
+      error.mockRestore();
+    }
   });
 
   it('dispose saves pending edits by default', async () => {

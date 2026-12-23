@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
 import { listNames } from '../db/names';
-import { deleteWorkout } from '../db/workouts';
+import { deleteWorkout, listLocations } from '../db/workouts';
 import { newWeightExercise, type WorkoutDraft } from '../model/draft';
 import { canResume, endWorkout, resumeRemainingMs, resumeWorkout } from '../model/endWindow';
-import { addExercise, isUntouchedCopy, removeCopies } from '../model/edit';
+import { addExercise, finishOpenSets, isUntouchedCopy, removeCopies } from '../model/edit';
 import { formatDay, formatTimeRange } from '../model/format';
 import { isValidDate, isValidTime } from '../model/time';
 import type { ExerciseName } from '../model/types';
@@ -36,6 +36,13 @@ export function Editor({ editor }: { editor: EditorStore }) {
     void getDb().then(listNames).then(setNames);
   }, []);
   useEffect(reloadNames, [reloadNames]);
+  const [locations, setLocations] = useState<string[]>([]);
+  useEffect(() => {
+    void getDb()
+      .then((db) => listLocations(db))
+      .then(setLocations)
+      .catch((e: unknown) => console.error('Could not read locations', e));
+  }, []);
 
   async function confirmDelete() {
     setConfirming(false);
@@ -140,6 +147,31 @@ export function Editor({ editor }: { editor: EditorStore }) {
         </label>
       </div>
 
+      <label class="location">
+        <span>Location</span>
+        <input
+          type="text"
+          value={d.location ?? ''}
+          placeholder="e.g. Home or a gym"
+          autocapitalize="words"
+          autocomplete="off"
+          enterKeyHint="done"
+          list="workout-locations"
+          onInput={(e) => {
+            const location = e.currentTarget.value;
+            editor.update((x) => ({ ...x, location }));
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+          }}
+        />
+        <datalist id="workout-locations">
+          {locations.map((l) => (
+            <option key={l} value={l} />
+          ))}
+        </datalist>
+      </label>
+
       {!editor.persisted.value &&
         d.copiedFrom !== undefined &&
         d.exercises.some(isUntouchedCopy) && (
@@ -228,7 +260,9 @@ function WorkoutEnd({ editor }: { editor: EditorStore }) {
           disabled={!editor.persisted.value}
           aria-describedby={editor.persisted.value ? undefined : 'end-hint'}
           onClick={() => {
-            editor.update((x) => endWorkout(x, new Date()));
+            const now = new Date();
+            // A set done as it was filled in counts as done (see finishOpenSets).
+            editor.update((x) => endWorkout(finishOpenSets(x, now.getTime()), now));
             setNow(Date.now());
             void editor.flush();
           }}

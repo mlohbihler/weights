@@ -81,6 +81,8 @@ export function ExerciseCard({
   const lookup = useRef<{ key: string; result: Promise<LastUse | undefined> } | null>(null);
   /** Same, for a HIIT exercise's last level (see lastLevel). */
   const levelLookup = useRef<{ key: string; result: Promise<number | undefined> } | null>(null);
+  /** Start set is waiting for its lookups (see startNewSet). */
+  const starting = useRef(false);
   /** Earlier sets reopened for a correction (see SetRow's editable). */
   const [reopened, setReopened] = useState<ReadonlySet<string>>(new Set());
   const key = nameKey(ex.name);
@@ -187,6 +189,17 @@ export function ExerciseCard({
    * (for HIIT, the level: last time's for the first set).
    */
   async function startNewSet() {
+    // A second tap while the lookups run would add a second set.
+    if (starting.current) return;
+    starting.current = true;
+    try {
+      await addNewSet();
+    } finally {
+      starting.current = false;
+    }
+  }
+
+  async function addNewSet() {
     const now = Date.now();
     // Starting a set closes any earlier set reopened for a correction.
     setReopened(new Set());

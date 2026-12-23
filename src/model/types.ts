@@ -78,6 +78,8 @@ export interface WorkoutData {
   endTime?: string;
   /** Epoch ms when End was pressed; drives the Resume window. Only present with endTime. */
   endedAt?: number;
+  /** Where it was done, e.g. "Home" or a gym's name; absent when not given. */
+  location?: string;
   exercises: Exercise[];
 }
 

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../../src/app';
 import { getDb } from '../../src/db/instance';
+import { saveWorkout } from '../../src/db/workouts';
 import { navigate } from '../../src/router';
 
 beforeEach(async () => {
@@ -37,6 +38,19 @@ describe('App', () => {
     const home = await screen.findByRole('heading', { level: 1, name: 'Weights' });
     await waitFor(() => expect(document.activeElement).toBe(home));
     expect(document.title).toBe('Weights');
+  });
+
+  it('the workout list shows where each workout was done', async () => {
+    await saveWorkout(await getDb(), {
+      id: 'w',
+      date: '2026-11-27',
+      startTime: '18:00',
+      location: 'Home',
+      exercises: [],
+    });
+    render(<App />);
+    const card = await screen.findByRole('link', { name: /Home/ });
+    expect(card.querySelector('.card-day')?.textContent).toMatch(/27.* · Home$/);
   });
 
   it('an unknown address says so', () => {

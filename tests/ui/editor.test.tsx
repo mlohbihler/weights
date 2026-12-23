@@ -33,6 +33,25 @@ afterEach(async () => {
 
 const menuButton = () => screen.getByRole('button', { name: 'Workout options' });
 
+describe('location', () => {
+  it('is saved as typed, and suggests the places of earlier workouts', async () => {
+    const db = await getDb();
+    await saveWorkout(db, { ...workout, id: 'old', date: '2026-11-20', location: 'Gym' });
+    render(<Editor editor={editor} />);
+    const field = screen.getByLabelText('Location');
+    await waitFor(() =>
+      expect(
+        [...document.querySelectorAll('#workout-locations option')].map((o) =>
+          o.getAttribute('value'),
+        ),
+      ).toEqual(['Gym']),
+    );
+    await userEvent.type(field, ' Home ');
+    await editor.flush();
+    expect((await db.get('workouts', 'w'))?.location).toBe('Home');
+  });
+});
+
 describe('workout menu', () => {
   it('opens with focus on its item; Escape closes it and refocuses the button', async () => {
     render(<Editor editor={editor} />);

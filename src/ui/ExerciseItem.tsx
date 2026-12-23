@@ -94,7 +94,9 @@ export function ExerciseItem({ editor, exercise, names, reloadNames }: Props) {
     const found = resolveDuplicate(editor.draft.value, exercise.id, previous);
     if (!found) return;
     editor.update(() => found.draft);
-    if (!found.removed) showToast(`${found.existing.name.trim()} is already in this workout`);
+    const name = found.existing.name.trim();
+    if (found.merged) showToast(`Moved the sets to ${name}, already in this workout`);
+    else if (!found.removed) showToast(`${name} is already in this workout`);
     scrollToExercise(found.existing.id);
   };
   const cardProps = { editor, names, onNamesOpen: reloadNames, onPickName, onCommitName };
