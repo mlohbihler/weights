@@ -120,7 +120,7 @@ export function newWorkoutDraft(now: Date): WorkoutDraft {
 }
 
 /**
- * Starts a new workout at the location of the one before it, and with its exercises, in the order they were
+ * Starts a new workout with the exercises of the one before it, in the order they were
  * started (see inStartedOrder), on the assumption that the workout will be the same:
  * names, types and units, but no sets. Each name is copied once. The
  * copies are marked `planned`, and closed to one line until they're opened. Their type and unit aren't marked as chosen, so renaming a
@@ -128,12 +128,11 @@ export function newWorkoutDraft(now: Date): WorkoutDraft {
  */
 export function copyExercisesFrom(
   draft: WorkoutDraft,
-  previous: Pick<WorkoutData, 'date' | 'exercises' | 'location'> | undefined,
+  previous: Pick<WorkoutData, 'date' | 'exercises'> | undefined,
 ): WorkoutDraft {
   if (!previous || previous.exercises.length === 0) return draft;
   return {
     ...draft,
-    ...(previous.location ? { location: previous.location } : {}),
     exercises: inStartedOrder(previous.exercises)
       .filter((e, i, all) => all.findIndex((x) => nameKey(x.name) === nameKey(e.name)) === i)
       .map(planExercise),

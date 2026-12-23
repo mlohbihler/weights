@@ -141,6 +141,15 @@ describe('a new workout', () => {
   /** Longer than the autosave delay, so a save would have happened. */
   const pastAutosave = () => new Promise((r) => setTimeout(r, 400));
 
+  it('starts at the location used last, even if the last workout had none', async () => {
+    const db = await getDb();
+    await saveWorkout(db, { ...last, id: 'older', date: '2026-11-20', location: 'Centennial CC' });
+    await openNew(); // the last workout has no location
+    expect(screen.getByLabelText<HTMLInputElement>('Location').value).toBe('Centennial CC');
+    await pastAutosave();
+    expect(await countWorkouts(db)).toBe(2); // a location alone doesn't save it
+  });
+
   async function openNew() {
     await saveWorkout(await getDb(), last);
     navigate('/workout/new', { replace: true });

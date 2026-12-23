@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
 import type { Db } from '../db/schema';
-import { findPreviousWorkout, getWorkout } from '../db/workouts';
+import { findPreviousWorkout, getWorkout, listLocations } from '../db/workouts';
 import { copyExercisesFrom, newWorkoutDraft, type WorkoutDraft } from '../model/draft';
 import { toDraft } from '../model/validate';
 import { hasNavigated, navigate } from '../router';
@@ -9,9 +9,18 @@ import { createEditor, type Editor as EditorStore } from '../state/editor';
 import { Editor } from './Editor';
 import { dismissToast, showToast } from './toastStore';
 
-/** A new workout, starting with the last workout's exercises (see copyExercisesFrom). */
+/**
+ * A new workout, at the location used last (the most recent workout that has one) and
+ * starting with the last workout's exercises (see copyExercisesFrom).
+ */
 async function newDraft(db: Db): Promise<WorkoutDraft> {
   const draft = newWorkoutDraft(new Date());
+  try {
+    const [location] = await listLocations(db, 1);
+    if (location) draft.location = location;
+  } catch (e) {
+    console.error('Could not read the last location', e);
+  }
   try {
     return copyExercisesFrom(
       draft,

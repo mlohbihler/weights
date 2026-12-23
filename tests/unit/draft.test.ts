@@ -24,12 +24,6 @@ const last: Pick<WorkoutData, 'date' | 'exercises'> = {
 };
 
 describe('copyExercisesFrom', () => {
-  it("starts at the last workout's location, if it had one", () => {
-    const blank = newWorkoutDraft(new Date(2026, 10, 28, 9, 30));
-    expect(copyExercisesFrom(blank, { ...last, location: 'Home' }).location).toBe('Home');
-    expect(copyExercisesFrom(blank, last)).not.toHaveProperty('location');
-  });
-
   it("starts a new workout with the last one's exercises, in order, without their entries", () => {
     const blank = newWorkoutDraft(new Date(2026, 10, 28, 9, 30));
     const d = copyExercisesFrom(blank, last);
