@@ -381,3 +381,65 @@ describe('version 2 update', () => {
     expect(await fresh.count('workouts')).toBe(0);
   });
 });
+
+describe('version 3 update', () => {
+  it("turns a HIIT set's amount into its time or distance", async () => {
+    const name = `test-${crypto.randomUUID()}`;
+    const v2 = await openDB(name, 2, {
+      upgrade(old) {
+        const workouts = old.createObjectStore('workouts', { keyPath: 'id' });
+        workouts.createIndex('order', ['date', 'startTime', 'id']);
+        old
+          .createObjectStore('exerciseNames', { keyPath: 'key' })
+          .createIndex('lastUsed', 'lastUsed');
+      },
+    });
+    const set = { startedAt: 1, endedAt: 2, amount: 30, level: 8 };
+    await v2.put('workouts', {
+      ...workout('a', '2026-11-01', '18:00', [chest]),
+      location: 'Home',
+      updatedAt: 5,
+      exercises: [
+        chest,
+        { id: 't', name: 'Rower', type: 'hiit', measure: 'time', sets: [set] },
+        { id: 'd', name: 'Ski', type: 'hiit', measure: 'distance', sets: [set] },
+      ],
+    });
+    await v2.put('exerciseNames', {
+      key: 'rower',
+      name: 'Rower',
+      type: 'hiit',
+      measure: 'time',
+      lastUsed: 5,
+      useCount: 1,
+    });
+    v2.close();
+
+    const updated = await openWeightsDb(name);
+    const w = await updated.get('workouts', 'a');
+    expect(w?.location).toBe('Home');
+    expect(w?.exercises).toEqual([
+      chest,
+      {
+        id: 't',
+        name: 'Rower',
+        type: 'hiit',
+        sets: [{ startedAt: 1, endedAt: 2, seconds: 30, level: 8 }],
+      },
+      {
+        id: 'd',
+        name: 'Ski',
+        type: 'hiit',
+        sets: [{ startedAt: 1, endedAt: 2, distance: 30, level: 8 }],
+      },
+    ]);
+    expect(await updated.get('exerciseNames', 'rower')).toEqual({
+      key: 'rower',
+      name: 'Rower',
+      type: 'hiit',
+      lastUsed: 5,
+      useCount: 1,
+    });
+    updated.close();
+  });
+});

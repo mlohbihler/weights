@@ -9,6 +9,7 @@ import {
 import {
   applyLastUse,
   chooseUnit,
+  defaultSetDistance,
   defaultSetReps,
   defaultSetWeight,
   stepReps,
@@ -143,11 +144,11 @@ describe('stepWeight', () => {
     expect(stepWeight('120', '', 5)).toBe('125');
   });
 
-  it('snaps an off-grid weight to the grid first', () => {
-    expect(stepWeight('122', '', -5)).toBe('120');
-    expect(stepWeight('122', '', 5)).toBe('125');
-    expect(stepWeight('52.5', '', 5)).toBe('55');
-    expect(stepWeight('52.5', '', 2.5)).toBe('55');
+  it('moves by exactly the step, whatever the weight', () => {
+    expect(stepWeight('122', '', -5)).toBe('117');
+    expect(stepWeight('122', '', 5)).toBe('127');
+    expect(stepWeight('52.5', '', 5)).toBe('57.5');
+    expect(stepWeight('0.1', '', 0.2)).toBe('0.3');
   });
 
   it('starts from the fallback when the field is empty, and never goes below 0', () => {
@@ -227,19 +228,21 @@ describe('restTimerSince', () => {
 });
 
 describe('HIIT set defaults', () => {
-  const hiit = (reps: string, weight: string): SetExerciseDraft => ({
-    ...newHiitExercise('time', 'Rower'),
-    sets: [{ ...startSet(1), segments: [{ id: 'g', reps, weight }] }],
+  const hiit = (reps: string, weight: string, distance = ''): SetExerciseDraft => ({
+    ...newHiitExercise('Rower'),
+    sets: [{ ...startSet(1), segments: [{ id: 'g', reps, weight, distance }] }],
   });
 
-  it('the next set starts with the time (as m:ss) and level of the one before', () => {
+  it('the next set starts with the time (as m:ss), distance and level of the one before', () => {
     expect(defaultSetReps(hiit('30', '8'), 12)).toBe('0:30');
+    expect(defaultSetDistance(hiit('30', '8', ' 120 '))).toBe('120');
+    expect(defaultSetDistance(hiit('30', '8'))).toBe('');
     expect(defaultSetWeight(hiit('30', '8'))).toBe('8');
     expect(defaultSetReps(hiit('', '8'), 12)).toBe('');
   });
 
   it('the first set starts at the level from last time', () => {
-    const fresh = newHiitExercise('time', 'Rower');
+    const fresh = newHiitExercise('Rower');
     expect(defaultSetWeight(fresh, undefined, 9)).toBe('9');
     expect(defaultSetWeight(fresh)).toBe('');
     // A later set follows the set before, not last time.

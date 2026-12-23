@@ -13,8 +13,8 @@ import type {
   WeightExerciseDraft,
   WorkoutDraft,
 } from './draft';
-import { parseAmount, parseDuration, parseHiitAmount, parseReps } from './parse';
-import type { ExerciseType, HiitMeasure, Unit } from './types';
+import { parseAmount, parseDuration, parseHiitEffort, parseReps } from './parse';
+import type { ExerciseType, Unit } from './types';
 import { nameKey } from './validate';
 import {
   newCardioExercise,
@@ -65,7 +65,7 @@ export function mapSetExercise(
 
 /** Whether a segment's fields are filled in validly for the exercise's type. */
 export function segmentComplete(e: SetExerciseDraft, g: SegmentDraft): boolean {
-  const first = e.type === 'hiit' ? parseHiitAmount(e.measure, g.reps) : parseReps(g.reps);
+  const first = e.type === 'hiit' ? parseHiitEffort(g.reps, g.distance ?? '') : parseReps(g.reps);
   return first !== null && parseAmount(g.weight) !== null;
 }
 
@@ -120,7 +120,7 @@ export function editSegment(
   exerciseId: string,
   setId: string,
   segmentId: string,
-  field: 'reps' | 'weight',
+  field: 'reps' | 'weight' | 'distance',
   value: string,
   now: number,
 ): WorkoutDraft {
@@ -131,7 +131,8 @@ export function editSegment(
         g.id === segmentId ? { ...g, [field]: value } : g,
       ),
     };
-    return field === 'reps' ? recordSetEntry(edited, now) : edited;
+    // A HIIT distance is an entry like its time (reps); the level, like weight, isn't.
+    return field === 'weight' ? edited : recordSetEntry(edited, now);
   });
 }
 
@@ -145,7 +146,7 @@ export function findSameName(d: WorkoutDraft, exerciseId: string): ExerciseDraft
  * Called when the user finishes naming an exercise. If the workout already has one with
  * that name, undoes the duplicate and returns the existing one:
  * - a new exercise with nothing in it is removed;
- * - a new exercise with sets that fit the existing one (same type, unit or time/distance)
+ * - a new exercise with sets that fit the existing one (same type, and unit for weights)
  *   gives them to it, in the order they were started, and is removed (`merged`);
  * - otherwise it goes back to `previousName`, so nothing is lost.
  * Returns null if the name is fine, or wasn't changed.
@@ -184,11 +185,10 @@ export function resolveDuplicate(
   };
 }
 
-/** Whether an exercise's sets mean the same in `target` (same type, unit or time/distance). */
+/** Whether an exercise's sets mean the same in `target` (same type, and unit for weights). */
 function fitsInto(e: ExerciseDraft, target: ExerciseDraft): boolean {
   if (e.type === 'weights' && target.type === 'weights') return e.unit === target.unit;
-  if (e.type === 'hiit' && target.type === 'hiit') return e.measure === target.measure;
-  return false;
+  return e.type === 'hiit' && target.type === 'hiit';
 }
 
 /** An untouched exercise needn't come back if its name has been added again meanwhile. */
@@ -364,7 +364,6 @@ export function changeType(
   type: ExerciseType,
   unit: Unit,
   chosen: boolean,
-  measure: HiitMeasure = 'time',
 ): ExerciseDraft {
   if (e.type === type || !isFresh(e))
     return chosen && e.type === type ? { ...e, typeChosen: true } : e;
@@ -372,7 +371,7 @@ export function changeType(
     type === 'weights'
       ? newWeightExercise(unit, e.name)
       : type === 'hiit'
-        ? newHiitExercise(measure, e.name)
+        ? newHiitExercise(e.name)
         : newCardioExercise(e.name);
   return {
     ...next,

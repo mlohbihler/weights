@@ -1,5 +1,5 @@
 import type { SetExerciseDraft, WeightExerciseDraft } from './draft';
-import { formatHiitAmount, parseAmount, parseHiitAmount, parseReps } from './parse';
+import { formatDuration, parseAmount, parseHiitDistance, parseHiitTime, parseReps } from './parse';
 import type { Unit } from './types';
 
 /** How an exercise was done the last time it was used (see findLastUse). */
@@ -62,37 +62,37 @@ export function defaultSetWeight(
 /**
  * The reps to pre-fill when starting a set: the previous set's (its first segment, for a
  * drop set), since sets are often repeated as they were. The first set gets `firstSet`
- * (the Reps in a first set setting; 0 leaves it empty). A HIIT set's "reps" are its time or
- * distance (see HiitExerciseDraft).
+ * (the Reps in a first set setting; 0 leaves it empty). A HIIT set's "reps" are its time
+ * (see HiitExerciseDraft; its distance is defaultSetDistance).
  */
 export function defaultSetReps(exercise: SetExerciseDraft, firstSet = 0): string {
   const previous = exercise.sets[exercise.sets.length - 1];
   if (!previous) return firstSet > 0 ? String(firstSet) : '';
   const reps = previous.segments[0]?.reps ?? '';
   if (exercise.type === 'hiit') {
-    // A HIIT set's time or distance, as it would be shown: "30" becomes "0:30".
-    const amount = parseHiitAmount(exercise.measure, reps);
-    return amount === null ? '' : formatHiitAmount(exercise.measure, amount);
+    // As it would be shown: "30" becomes "0:30".
+    const seconds = parseHiitTime(reps);
+    return seconds === null ? '' : formatDuration(seconds);
   }
   return parseReps(reps) === null ? '' : reps.trim();
 }
 
+/** A new HIIT set's distance: the previous set's, if it had a valid one. */
+export function defaultSetDistance(exercise: SetExerciseDraft): string {
+  const typed = exercise.sets[exercise.sets.length - 1]?.segments[0]?.distance ?? '';
+  const distance = parseHiitDistance(typed);
+  return distance === null ? '' : String(distance);
+}
+
 /**
  * The weight after one tap of − or +: `current` (or `fallback` when the field is empty,
- * e.g. the placeholder from the previous drop) moved by `delta`, never below 0. A value
- * off the step grid snaps to the next grid point in that direction first, so 122 − 5
- * gives 120, not 117.
+ * e.g. the placeholder from the previous drop) moved by exactly `delta` (122 − 5 gives
+ * 117), never below 0.
  */
 export function stepWeight(current: string, fallback: string, delta: number): string {
   const base = parseAmount(current) ?? parseAmount(fallback) ?? 0;
-  const step = Math.abs(delta);
-  const onGrid = Math.abs(base / step - Math.round(base / step)) < 1e-9;
-  const next = onGrid
-    ? base + delta
-    : delta > 0
-      ? Math.ceil(base / step) * step
-      : Math.floor(base / step) * step;
-  return String(Math.max(0, Math.round(next * 1000) / 1000));
+  // Rounded to clear floating-point noise: 0.1 + 0.2 is 0.30000000000000004.
+  return String(Math.max(0, Math.round((base + delta) * 1000) / 1000));
 }
 
 /**

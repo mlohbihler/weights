@@ -202,6 +202,21 @@ describe('a new workout', () => {
     unmount();
   });
 
+  it('an exercise not opened yet has a ✕ that removes it, with Undo', async () => {
+    const { unmount } = await openNew();
+    await userEvent.click(within(card('Bike')).getByRole('button', { name: 'Remove Bike' }));
+    expect(exerciseNames()).toEqual(['Squat', 'Curl']);
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(exerciseNames()).toEqual(['Squat', 'Bike', 'Curl']);
+    // Once it has entries, it's removed from the open card instead.
+    await openCard('Squat');
+    await userEvent.click(within(card('Squat')).getByRole('button', { name: 'Start set 1' }));
+    await userEvent.click(await within(card('Squat')).findByRole('button', { name: 'End set 1' }));
+    await userEvent.click(within(card('Squat')).getByRole('button', { name: 'Done' }));
+    expect(within(card('Squat')).queryByRole('button', { name: 'Remove Squat' })).toBeNull();
+    unmount();
+  });
+
   it("a renamed copy takes the new name's type, and still isn't saved on its own", async () => {
     const rower = { id: 'r', name: 'Rower', type: 'cardio' as const, metric: 'level' as const };
     await saveWorkout(await getDb(), {

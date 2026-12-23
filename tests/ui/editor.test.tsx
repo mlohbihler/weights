@@ -119,6 +119,22 @@ describe('editor', () => {
     }
   });
 
+  it('the ended line says where the workout was done', async () => {
+    const draft = toDraft({ ...workout, endTime: '19:00', endedAt: Date.now(), location: 'Home' });
+    const ended = createEditor(await getDb(), draft, { existing: true });
+    try {
+      const { unmount } = render(<Editor editor={ended} />);
+      expect(screen.getByText(/^Ended at 19:00 · 1h 00m · Home$/)).toBeTruthy();
+      unmount();
+      // After the Resume window: the time range line.
+      ended.update((d) => ({ ...d, endedAt: 0 }));
+      render(<Editor editor={ended} />);
+      expect(screen.getByText('18:00–19:00 · 1h 00m · Home')).toBeTruthy();
+    } finally {
+      await ended.dispose({ save: false });
+    }
+  });
+
   it('the next Start set shows the rest since the last set, ticking, without changing its name', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     try {

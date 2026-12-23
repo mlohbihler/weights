@@ -1,4 +1,4 @@
-import type { CardioMetric, Exercise, HiitMeasure, Unit, WorkoutData } from './types';
+import type { CardioMetric, Exercise, Unit, WorkoutData } from './types';
 import { localDate, localTime } from './time';
 import { nameKey } from './validate';
 
@@ -12,6 +12,8 @@ export interface SegmentDraft {
   id: string;
   reps: string;
   weight: string;
+  /** A HIIT set's distance (see HiitExerciseDraft); absent for weights. */
+  distance?: string;
 }
 
 export interface SetDraft {
@@ -70,16 +72,13 @@ export interface CardioExerciseDraft {
 
 /**
  * A HIIT exercise. Its sets are SetDrafts with exactly one segment, whose `reps` holds the
- * time or distance (per `measure`) and `weight` the level, so sets work as they do for
+ * time, `distance` the distance and `weight` the level, so sets work as they do for
  * weights: Start set, End set, rest, editing and the set menu.
  */
 export interface HiitExerciseDraft {
   id: string;
   name: string;
   type: 'hiit';
-  measure: HiitMeasure;
-  /** True once the user picks time or distance themselves. */
-  measureChosen?: boolean;
   /** See WeightExerciseDraft.typeChosen. */
   typeChosen?: boolean;
   /** See WeightExerciseDraft.planned. */
@@ -163,22 +162,25 @@ function inStartedOrder(exercises: readonly Exercise[]): Exercise[] {
 function planExercise(e: Exercise): ExerciseDraft {
   const plan = { planned: true, closed: true } as const;
   if (e.type === 'weights') return { ...newWeightExercise(e.unit, e.name), ...plan };
-  if (e.type === 'hiit') return { ...newHiitExercise(e.measure, e.name), ...plan };
+  if (e.type === 'hiit') return { ...newHiitExercise(e.name), ...plan };
   return { ...newCardioExercise(e.name), metric: e.metric, ...plan };
 }
 
-export function newSegment(reps = '', weight = ''): SegmentDraft {
-  return { id: newId(), reps, weight };
+export function newSegment(reps = '', weight = '', distance?: string): SegmentDraft {
+  return distance === undefined
+    ? { id: newId(), reps, weight }
+    : { id: newId(), reps, weight, distance };
 }
 
 /**
  * Start set: creates the set row and records its start time. Reps and weight are
- * pre-filled with `reps` and `weight` (see defaultSetReps, defaultSetWeight). Pre-filled
+ * pre-filled with `reps` and `weight` (see defaultSetReps, defaultSetWeight), and a HIIT
+ * set's distance with `distance`. Pre-filled
  * values aren't an entry, so they don't record the end time: entering reps does, or
  * End set / Done for a set left as it was filled in (see finishSet).
  */
-export function startSet(now: number, weight = '', reps = ''): SetDraft {
-  return { id: newId(), startedAt: now, segments: [newSegment(reps, weight)] };
+export function startSet(now: number, weight = '', reps = '', distance?: string): SetDraft {
+  return { id: newId(), startedAt: now, segments: [newSegment(reps, weight, distance)] };
 }
 
 /**
@@ -198,8 +200,8 @@ export function newWeightExercise(unit: Unit, name = ''): WeightExerciseDraft {
   return { id: newId(), name, type: 'weights', unit, sets: [] };
 }
 
-export function newHiitExercise(measure: HiitMeasure = 'time', name = ''): HiitExerciseDraft {
-  return { id: newId(), name, type: 'hiit', measure, sets: [] };
+export function newHiitExercise(name = ''): HiitExerciseDraft {
+  return { id: newId(), name, type: 'hiit', sets: [] };
 }
 
 export function newCardioExercise(name = ''): CardioExerciseDraft {

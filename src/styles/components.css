@@ -419,9 +419,6 @@ select:focus {
   width: 4.2rem;
 }
 /* HIIT: time or distance */
-.unit-select.measure {
-  width: 6.6rem;
-}
 .icon-button.small {
   width: 36px;
   height: 36px;
@@ -520,6 +517,10 @@ select:focus {
 .segment input.duration,
 .segment input.amount {
   width: 4.4rem;
+}
+/* A HIIT set has two such fields before its level; narrower, so all fit on a 375px phone. */
+.segment.hiit input.amount {
+  width: 3.6rem;
 }
 .segment input.weight {
   width: 4.2rem;
@@ -660,9 +661,18 @@ select:focus {
 }
 /* Not started yet: a single line */
 .exercise-card.unstarted {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   padding-block: 0;
 }
+.closed-remove {
+  flex: none;
+  margin-right: -0.25rem;
+}
 .exercise-card.unstarted .closed-head {
+  flex: 1;
+  min-width: 0; /* shrinks, ellipsizing the name, to leave room for the ✕ */
   align-items: center;
 }
 .exercise-card.closed .sets {

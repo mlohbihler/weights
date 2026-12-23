@@ -7,6 +7,7 @@ import { canResume, endWorkout, resumeRemainingMs, resumeWorkout } from '../mode
 import { addExercise, finishOpenSets, isUntouchedCopy, removeCopies } from '../model/edit';
 import { formatDay, formatTimeRange } from '../model/format';
 import { isValidDate, isValidTime } from '../model/time';
+import { normalizeName } from '../model/validate';
 import type { ExerciseName } from '../model/types';
 import type { Editor as EditorStore, SaveStatus } from '../state/editor';
 import { settings } from '../state/settings';
@@ -242,6 +243,8 @@ function WorkoutEnd({ editor }: { editor: EditorStore }) {
   const d = editor.draft.value;
   const [now, setNow] = useState(Date.now());
   const resumable = canResume(d, now);
+  /** Where it was done, as it will be saved. */
+  const place = normalizeName(d.location ?? '');
 
   // Re-render while Resume is available, so the countdown updates and it disappears on time.
   useEffect(() => {
@@ -284,6 +287,7 @@ function WorkoutEnd({ editor }: { editor: EditorStore }) {
       <div class="workout-end">
         <p class="ended">
           Ended at {d.endTime} · {formatTimeRange(d).split(' · ')[1]}
+          {place && <> · {place}</>}
         </p>
         <button
           type="button"
@@ -316,7 +320,10 @@ function WorkoutEnd({ editor }: { editor: EditorStore }) {
           }}
         />
       </label>
-      <p class="hint">{formatTimeRange(d)}</p>
+      <p class="hint">
+        {formatTimeRange(d)}
+        {place && <> · {place}</>}
+      </p>
     </div>
   );
 }

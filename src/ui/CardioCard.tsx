@@ -64,6 +64,7 @@ export function CardioCard({
       <ClosedExercise
         name={ex.name}
         summary={unstarted ? undefined : total > 0 ? formatDuration(total) : '–'}
+        onRemove={unstarted ? remove : undefined}
         onOpen={() => {
           editor.update((d) => openExercise(d, ex.id));
           focusLater(`[data-exercise-id="${ex.id}"] .start-set`);

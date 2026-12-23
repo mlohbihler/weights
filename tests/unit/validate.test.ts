@@ -300,44 +300,52 @@ describe('HIIT', () => {
         id: 'h',
         name: 'Rower',
         type: 'hiit',
-        measure: 'time',
         sets: [
           {
             id: 's1',
             startedAt: 1,
             endedAt: 2,
-            segments: [{ id: 'g1', reps: '30', weight: '8' }],
+            segments: [{ id: 'g1', reps: '30', distance: '120', weight: '8' }],
           },
-          // Not saved: no time yet.
-          { id: 's2', startedAt: 3, segments: [{ id: 'g2', reps: '', weight: '8' }] },
+          {
+            id: 's2',
+            startedAt: 3,
+            endedAt: 4,
+            segments: [{ id: 'g2', reps: '', distance: '100', weight: '8' }],
+          },
+          // Not saved: neither a time nor a distance yet.
+          { id: 's3', startedAt: 5, segments: [{ id: 'g3', reps: '', weight: '8' }] },
         ],
       },
     ],
   });
 
-  it('saves complete sets as an amount at a level, and loads them back', () => {
+  it('saves complete sets as a time and/or distance at a level, and loads them back', () => {
     const saved = toPersistable(draft());
     expect(saved?.exercises).toEqual([
       {
         id: 'h',
         name: 'Rower',
         type: 'hiit',
-        measure: 'time',
-        sets: [{ startedAt: 1, endedAt: 2, amount: 30, level: 8 }],
+        sets: [
+          { startedAt: 1, endedAt: 2, seconds: 30, distance: 120, level: 8 },
+          { startedAt: 3, endedAt: 4, distance: 100, level: 8 },
+        ],
       },
     ]);
     if (!saved) throw new Error('not saved');
     const loaded = toDraft(saved).exercises[0];
-    expect(loaded).toMatchObject({ type: 'hiit', measure: 'time', closed: true });
-    expect(loaded?.type === 'hiit' && loaded.sets[0]?.segments[0]).toMatchObject({
-      reps: '0:30',
-      weight: '8',
-    });
+    expect(loaded).toMatchObject({ type: 'hiit', closed: true });
+    const segments = loaded?.type === 'hiit' ? loaded.sets.map((s) => s.segments[0]) : [];
+    expect(segments).toMatchObject([
+      { reps: '0:30', distance: '120', weight: '8' },
+      { reps: '', distance: '100', weight: '8' },
+    ]);
   });
 
-  it('copies into a new workout with its measure, and no sets', () => {
+  it('copies into a new workout with no sets', () => {
     const saved = toPersistable(draft());
     const copy = copyExercisesFrom(newWorkoutDraft(new Date()), saved ?? undefined).exercises[0];
-    expect(copy).toMatchObject({ type: 'hiit', measure: 'time', sets: [], planned: true });
+    expect(copy).toMatchObject({ type: 'hiit', sets: [], planned: true });
   });
 });

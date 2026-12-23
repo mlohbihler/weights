@@ -44,7 +44,7 @@ export function ExerciseItem({ editor, exercise, names, reloadNames }: Props) {
         active.closest(`[data-exercise-id="${exercise.id}"]`) !== null;
       editor.update((d) =>
         mapExercise(d, exercise.id, (e) =>
-          changeType(e, known.type, settings.value.defaultUnit, false, measureOf(known)),
+          changeType(e, known.type, settings.value.defaultUnit, false),
         ),
       );
       if (wasTyping) {
@@ -60,31 +60,13 @@ export function ExerciseItem({ editor, exercise, names, reloadNames }: Props) {
     return () => clearTimeout(timer);
   }, [known, exercise.type, exercise.typeChosen, exercise.id, editor]);
 
-  // A known HIIT exercise also brings its time or distance, until the user picks one or
-  // a set is started (after which switching would change what the entries mean).
-  const knownMeasure = known && measureOf(known);
-  useEffect(() => {
-    if (exercise.type !== 'hiit' || !knownMeasure || knownMeasure === exercise.measure) return;
-    if (exercise.measureChosen || exercise.sets.length > 0) return;
-    const timer = setTimeout(() => {
-      editor.update((d) =>
-        mapExercise(d, exercise.id, (e) =>
-          e.type === 'hiit' && !e.measureChosen && e.sets.length === 0
-            ? { ...e, measure: knownMeasure }
-            : e,
-        ),
-      );
-    }, TYPE_DELAY_MS);
-    return () => clearTimeout(timer);
-  });
-
   // Picking a suggestion applies its type straight away (typing waits TYPE_DELAY_MS).
   const onPickName = (picked: ExerciseName) => {
     if (exercise.typeChosen || picked.type === exercise.type) return;
     if (findSameName(editor.draft.value, exercise.id)) return;
     editor.update((d) =>
       mapExercise(d, exercise.id, (e) =>
-        changeType(e, picked.type, settings.value.defaultUnit, false, measureOf(picked)),
+        changeType(e, picked.type, settings.value.defaultUnit, false),
       ),
     );
   };
@@ -125,6 +107,3 @@ function scrollToExercise(id: string) {
     card.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
   });
 }
-
-/** A known HIIT exercise's time or distance, for when an exercise takes its type. */
-const measureOf = (n: ExerciseName) => (n.type === 'hiit' ? n.measure : undefined);

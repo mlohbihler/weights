@@ -9,7 +9,7 @@ import type {
 } from './draft';
 import { newId } from './draft';
 import { isUntouchedCopy } from './edit';
-import { formatDuration, parseAmount, parseDuration, parseHiitAmount, parseReps } from './parse';
+import { formatDuration, parseAmount, parseDuration, parseHiitEffort, parseReps } from './parse';
 import { isValidDate, isValidTime } from './time';
 import type { Exercise, HiitSet, Interval, Segment, WeightSet, WorkoutData } from './types';
 
@@ -54,13 +54,13 @@ function persistExercise(e: ExerciseDraft): Exercise | null {
     const sets = e.sets
       .map((set): HiitSet | null => {
         const g = set.segments[0];
-        const amount = g ? parseHiitAmount(e.measure, g.reps) : null;
+        const effort = g ? parseHiitEffort(g.reps, g.distance ?? '') : null;
         const level = g ? parseAmount(g.weight) : null;
-        if (set.endedAt === undefined || amount === null || level === null) return null;
-        return { startedAt: set.startedAt, endedAt: set.endedAt, amount, level };
+        if (set.endedAt === undefined || effort === null || level === null) return null;
+        return { startedAt: set.startedAt, endedAt: set.endedAt, ...effort, level };
       })
       .filter(notNull);
-    return { id: e.id, name, type: 'hiit', measure: e.measure, sets };
+    return { id: e.id, name, type: 'hiit', sets };
   }
   const intervals = e.intervals.map(persistInterval).filter(notNull);
   return { id: e.id, name, type: 'cardio', metric: e.metric, intervals };
@@ -151,8 +151,6 @@ function exerciseToDraft(e: Exercise): ExerciseDraft {
       id: e.id,
       name: e.name,
       type: 'hiit',
-      measure: e.measure,
-      measureChosen: true,
       typeChosen: true,
       closed: true,
       sets: e.sets.map((set) => ({
@@ -163,7 +161,8 @@ function exerciseToDraft(e: Exercise): ExerciseDraft {
         segments: [
           {
             id: newId(),
-            reps: e.measure === 'time' ? formatDuration(set.amount) : String(set.amount),
+            reps: set.seconds === undefined ? '' : formatDuration(set.seconds),
+            distance: set.distance === undefined ? '' : String(set.distance),
             weight: String(set.level),
           },
         ],

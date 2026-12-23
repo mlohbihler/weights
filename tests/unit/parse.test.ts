@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatDuration,
-  formatHiitAmount,
   parseAmount,
   parseDuration,
-  parseHiitAmount,
+  parseHiitDistance,
+  parseHiitEffort,
   parseHiitTime,
   parseReps,
 } from '../../src/model/parse';
@@ -26,16 +26,18 @@ describe('HIIT amounts', () => {
   );
 
   it('reads a distance (no unit), more than 0', () => {
-    expect(parseHiitAmount('distance', '500')).toBe(500);
-    expect(parseHiitAmount('distance', '0.5')).toBe(0.5);
-    expect(parseHiitAmount('distance', '0')).toBeNull();
-    expect(parseHiitAmount('time', '30')).toBe(30);
+    expect(parseHiitDistance('500')).toBe(500);
+    expect(parseHiitDistance('0.5')).toBe(0.5);
+    expect(parseHiitDistance('0')).toBeNull();
   });
 
-  it('formats', () => {
-    expect(formatHiitAmount('time', 30)).toBe('0:30');
-    expect(formatHiitAmount('time', 130)).toBe('2:10');
-    expect(formatHiitAmount('distance', 500)).toBe('500');
+  it('a set needs a valid time, distance or both', () => {
+    expect(parseHiitEffort('30', '120')).toEqual({ seconds: 30, distance: 120 });
+    expect(parseHiitEffort('30', '')).toEqual({ seconds: 30 });
+    expect(parseHiitEffort(' ', '120')).toEqual({ distance: 120 });
+    expect(parseHiitEffort('', '')).toBeNull();
+    expect(parseHiitEffort('30', 'abc')).toBeNull(); // one filled in wrong
+    expect(parseHiitEffort('1:75', '120')).toBeNull();
   });
 });
 

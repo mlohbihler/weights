@@ -4,6 +4,7 @@ import { findLastLevel, findLastUse, findMaxWeight, type MaxWeight } from '../db
 import {
   applyLastUse,
   chooseUnit,
+  defaultSetDistance,
   defaultSetReps,
   defaultSetWeight,
   stepReps,
@@ -26,7 +27,7 @@ import {
   removeSegment,
   removeSet,
 } from '../model/edit';
-import { formatHiitAmount, parseHiitAmount } from '../model/parse';
+import { formatDuration, parseHiitDistance, parseHiitTime } from '../model/parse';
 import {
   formatMs,
   lastEndBefore,
@@ -36,7 +37,7 @@ import {
   type SetTiming,
 } from '../model/setTiming';
 import { clockTime } from '../model/time';
-import type { ExerciseName, HiitMeasure, Unit } from '../model/types';
+import type { ExerciseName, Unit } from '../model/types';
 import { nameKey } from '../model/validate';
 import type { Editor } from '../state/editor';
 import { settings } from '../state/settings';
@@ -220,6 +221,7 @@ export function ExerciseCard({
               defaultSetWeight(withUnit, found, level),
               // The Reps in a first set setting is for weights only.
               defaultSetReps(withUnit, e.type === 'weights' ? settings.value.firstSetReps : 0),
+              withUnit.type === 'hiit' ? defaultSetDistance(withUnit) : undefined,
             ),
           ],
         };
@@ -260,6 +262,7 @@ export function ExerciseCard({
       <ClosedExercise
         name={ex.name}
         summary={unstarted ? undefined : `${ex.sets.length} set${ex.sets.length === 1 ? '' : 's'}`}
+        onRemove={unstarted ? remove : undefined}
         onOpen={() => {
           editor.update((d) => openExercise(d, ex.id));
           focusLater(`[data-exercise-id="${ex.id}"] .start-set`);
@@ -320,24 +323,7 @@ export function ExerciseCard({
             <option value="lb">lb</option>
           </select>
         ) : (
-          <select
-            class="unit-select measure"
-            aria-label="Time or distance"
-            value={ex.measure}
-            // Fixed once a set exists: switching would change what its entries mean.
-            disabled={ex.sets.length > 0}
-            onChange={(e) => {
-              const measure = e.currentTarget.value as HiitMeasure;
-              editor.update((d) =>
-                mapSetExercise(d, ex.id, (x) =>
-                  x.type === 'hiit' ? { ...x, measure, measureChosen: true } : x,
-                ),
-              );
-            }}
-          >
-            <option value="time">time</option>
-            <option value="distance">distance</option>
-          </select>
+          <span class="metric-label">level</span>
         )}
         <button
           type="button"
@@ -534,7 +520,6 @@ function SetRow(props: SetRowProps) {
                   key={g.id}
                   editor={editor}
                   exerciseId={ex.id}
-                  measure={ex.measure}
                   setId={set.id}
                   segment={g}
                   index={index}
@@ -718,7 +703,7 @@ function SetRow(props: SetRowProps) {
 
 /**
  * A set's read-only lines, one per drop: "8 at 110 kg", then "4 at 97.5 kg". A HIIT set
- * has one: "0:30 at level 8" or "500 m at level 8".
+ * has one: "0:30 · 120 at level 8", or just the time or the distance.
  */
 function SetLines({ set, exercise: ex }: { set: SetDraft; exercise: SetExerciseDraft }) {
   return (
@@ -726,8 +711,8 @@ function SetLines({ set, exercise: ex }: { set: SetDraft; exercise: SetExerciseD
       {set.segments.map((g) =>
         ex.type === 'hiit' ? (
           <span key={g.id} class="summary-part">
-            {hiitAmountText(ex.measure, g.reps)} <span class="at">at</span>{' '}
-            <span class="unit">level</span> {g.weight || '–'}
+            {hiitEffortText(g)} <span class="at">at</span> <span class="unit">level</span>{' '}
+            {g.weight || '–'}
           </span>
         ) : (
           <span key={g.id} class="summary-part">
@@ -740,66 +725,72 @@ function SetLines({ set, exercise: ex }: { set: SetDraft; exercise: SetExerciseD
   );
 }
 
-/** "0:30" or "500 m" for a typed HIIT amount; "–" if it isn't valid. */
-function hiitAmountText(measure: HiitMeasure, typed: string): string {
-  const n = parseHiitAmount(measure, typed);
-  return n === null ? '–' : formatHiitAmount(measure, n);
+/** "0:30 · 120", "0:30" or "120" for a HIIT set's time and distance; "–" if neither is valid. */
+function hiitEffortText(g: SegmentDraft): string {
+  const seconds = parseHiitTime(g.reps);
+  const distance = parseHiitDistance(g.distance ?? '');
+  const parts = [
+    ...(seconds === null ? [] : [formatDuration(seconds)]),
+    ...(distance === null ? [] : [String(distance)]),
+  ];
+  return parts.length > 0 ? parts.join(' · ') : '–';
 }
 
 /** A set's lines as text, for screen readers. */
 function setText(set: SetDraft, ex: SetExerciseDraft): string {
   if (ex.type === 'hiit') {
     const g = set.segments[0];
-    return `${hiitAmountText(ex.measure, g?.reps ?? '')} at level ${g?.weight || '–'}`;
+    return `${g ? hiitEffortText(g) : '–'} at level ${g?.weight || '–'}`;
   }
   const parts = set.segments.map((g) => `${g.reps || '–'} at ${g.weight || '–'}`).join(', ');
   return `${parts} ${ex.unit}`;
 }
 
-/** The accessible name of a set's first field: reps, or a HIIT set's time or distance. */
-const firstFieldName = (ex: SetExerciseDraft) => (ex.type === 'hiit' ? ex.measure : 'reps');
+/** The accessible name of a set's first field: reps, or a HIIT set's time. */
+const firstFieldName = (ex: SetExerciseDraft) => (ex.type === 'hiit' ? 'time' : 'reps');
 
 /**
- * A HIIT set's fields: the time or distance, then the level (with − / +). Entering the
- * time or distance records the set's end, as reps do for weights (see editSegment).
+ * A HIIT set's fields: the time and the distance (either or both), then the level (with
+ * − / +). Entering either records the set's end, as reps do for weights (see editSegment).
  */
 function HiitSegment(props: {
   editor: Editor;
   exerciseId: string;
-  measure: HiitMeasure;
   setId: string;
   segment: SegmentDraft;
   index: number;
   previous: SegmentDraft | undefined;
   onStepLevel: (fallback: string, direction: -1 | 1) => void;
 }) {
-  const { editor, exerciseId, measure, setId, segment: g, index, previous } = props;
+  const { editor, exerciseId, setId, segment: g, index, previous } = props;
   const what = `Set ${index + 1}`;
   const levelFallback = previous?.weight ?? '';
+  const set = (field: 'reps' | 'distance', value: string) =>
+    editor.update((d) => editSegment(d, exerciseId, setId, g.id, field, value, Date.now()));
   return (
-    <div class="segment">
+    <div class="segment hiit">
       <input
         class="amount"
         type="text"
         inputMode="decimal"
         value={g.reps}
-        placeholder={previous?.reps || (measure === 'time' ? 'sec' : 'distance')}
-        aria-label={`${what} ${measure}`}
-        onInput={(e) => {
-          const value = e.currentTarget.value;
-          editor.update((d) => editSegment(d, exerciseId, setId, g.id, 'reps', value, Date.now()));
-        }}
+        placeholder={previous?.reps || 'sec'}
+        aria-label={`${what} time`}
+        onInput={(e) => set('reps', e.currentTarget.value)}
         onBlur={(e) => {
           // Show what was understood: "130" (seconds) becomes "2:10".
-          const seconds =
-            measure === 'time' ? parseHiitAmount('time', e.currentTarget.value) : null;
-          if (seconds !== null) {
-            const formatted = formatHiitAmount('time', seconds);
-            editor.update((d) =>
-              editSegment(d, exerciseId, setId, g.id, 'reps', formatted, Date.now()),
-            );
-          }
+          const seconds = parseHiitTime(e.currentTarget.value);
+          if (seconds !== null) set('reps', formatDuration(seconds));
         }}
+      />
+      <input
+        class="amount"
+        type="text"
+        inputMode="decimal"
+        value={g.distance ?? ''}
+        placeholder={previous?.distance || 'dist'}
+        aria-label={`${what} distance`}
+        onInput={(e) => set('distance', e.currentTarget.value)}
       />
       <span class="at">at</span>
       <Stepper

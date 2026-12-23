@@ -72,14 +72,25 @@ export function parseHiitTime(s: string): number | null {
   return /[:.,]/.test(t) ? parseDuration(t) : null;
 }
 
-/** A HIIT set's time (seconds) or distance (no unit; more than 0). */
-export function parseHiitAmount(measure: 'time' | 'distance', s: string): number | null {
-  if (measure === 'time') return parseHiitTime(s);
+/** A HIIT distance: a number more than 0, with no unit. */
+export function parseHiitDistance(s: string): number | null {
   const n = parseAmount(s);
   return n !== null && n > 0 ? n : null;
 }
 
-/** A HIIT amount for display: a time as "2:10", a distance as it is. */
-export function formatHiitAmount(measure: 'time' | 'distance', amount: number): string {
-  return measure === 'time' ? formatDuration(amount) : String(amount);
+/**
+ * A HIIT set's time and distance as typed: each parsed, or undefined when left empty.
+ * Null if either is filled in but not valid, or both are empty (a set needs one of them).
+ */
+export function parseHiitEffort(
+  time: string,
+  distance: string,
+): { seconds?: number; distance?: number } | null {
+  const seconds = time.trim() ? parseHiitTime(time) : undefined;
+  const far = distance.trim() ? parseHiitDistance(distance) : undefined;
+  if (seconds === null || far === null || (seconds === undefined && far === undefined)) return null;
+  return {
+    ...(seconds !== undefined ? { seconds } : {}),
+    ...(far !== undefined ? { distance: far } : {}),
+  };
 }
