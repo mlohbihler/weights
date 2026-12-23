@@ -228,21 +228,27 @@ describe('restTimerSince', () => {
 });
 
 describe('HIIT set defaults', () => {
-  const hiit = (reps: string, weight: string, distance = ''): SetExerciseDraft => ({
-    ...newHiitExercise('Rower'),
-    sets: [{ ...startSet(1), segments: [{ id: 'g', reps, weight, distance }] }],
+  const hiit = (reps: string, weight: string): SetExerciseDraft => ({
+    ...newHiitExercise('time', 'Rower'),
+    sets: [{ ...startSet(1), segments: [{ id: 'g', reps, weight }] }],
+  });
+  const far = (distance: string): SetExerciseDraft => ({
+    ...newHiitExercise('distance', 'Rower'),
+    sets: [{ ...startSet(1), segments: [{ id: 'g', reps: '', weight: '8', distance }] }],
   });
 
-  it('the next set starts with the time (as m:ss), distance and level of the one before', () => {
+  it('the next set starts with the time (as m:ss) or distance, and level, of the one before', () => {
     expect(defaultSetReps(hiit('30', '8'), 12)).toBe('0:30');
-    expect(defaultSetDistance(hiit('30', '8', ' 120 '))).toBe('120');
-    expect(defaultSetDistance(hiit('30', '8'))).toBe('');
+    expect(defaultSetDistance(hiit('30', '8'))).toBeUndefined();
+    expect(defaultSetDistance(far(' 120 '))).toBe('120');
+    expect(defaultSetReps(far('120'), 12)).toBe('');
+    expect(defaultSetDistance(far(''))).toBe('');
     expect(defaultSetWeight(hiit('30', '8'))).toBe('8');
     expect(defaultSetReps(hiit('', '8'), 12)).toBe('');
   });
 
   it('the first set starts at the level from last time', () => {
-    const fresh = newHiitExercise('Rower');
+    const fresh = newHiitExercise('time', 'Rower');
     expect(defaultSetWeight(fresh, undefined, 9)).toBe('9');
     expect(defaultSetWeight(fresh)).toBe('');
     // A later set follows the set before, not last time.

@@ -60,7 +60,7 @@ function persistExercise(e: ExerciseDraft): Exercise | null {
         return { startedAt: set.startedAt, endedAt: set.endedAt, ...effort, level };
       })
       .filter(notNull);
-    return { id: e.id, name, type: 'hiit', sets };
+    return { id: e.id, name, type: 'hiit', measure: e.measure, sets };
   }
   const intervals = e.intervals.map(persistInterval).filter(notNull);
   return { id: e.id, name, type: 'cardio', metric: e.metric, intervals };
@@ -151,6 +151,8 @@ function exerciseToDraft(e: Exercise): ExerciseDraft {
       id: e.id,
       name: e.name,
       type: 'hiit',
+      measure: e.measure,
+      measureChosen: true,
       typeChosen: true,
       closed: true,
       sets: e.sets.map((set) => ({

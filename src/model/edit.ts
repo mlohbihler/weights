@@ -14,7 +14,7 @@ import type {
   WorkoutDraft,
 } from './draft';
 import { parseAmount, parseDuration, parseHiitEffort, parseReps } from './parse';
-import type { ExerciseType, Unit } from './types';
+import type { ExerciseType, HiitMeasure, Unit } from './types';
 import { nameKey } from './validate';
 import {
   newCardioExercise,
@@ -146,7 +146,7 @@ export function findSameName(d: WorkoutDraft, exerciseId: string): ExerciseDraft
  * Called when the user finishes naming an exercise. If the workout already has one with
  * that name, undoes the duplicate and returns the existing one:
  * - a new exercise with nothing in it is removed;
- * - a new exercise with sets that fit the existing one (same type, and unit for weights)
+ * - a new exercise with sets that fit the existing one (same type, unit or time/distance)
  *   gives them to it, in the order they were started, and is removed (`merged`);
  * - otherwise it goes back to `previousName`, so nothing is lost.
  * Returns null if the name is fine, or wasn't changed.
@@ -185,10 +185,11 @@ export function resolveDuplicate(
   };
 }
 
-/** Whether an exercise's sets mean the same in `target` (same type, and unit for weights). */
+/** Whether an exercise's sets mean the same in `target` (same type, unit or time/distance). */
 function fitsInto(e: ExerciseDraft, target: ExerciseDraft): boolean {
   if (e.type === 'weights' && target.type === 'weights') return e.unit === target.unit;
-  return e.type === 'hiit' && target.type === 'hiit';
+  if (e.type === 'hiit' && target.type === 'hiit') return e.measure === target.measure;
+  return false;
 }
 
 /** An untouched exercise needn't come back if its name has been added again meanwhile. */
@@ -364,6 +365,7 @@ export function changeType(
   type: ExerciseType,
   unit: Unit,
   chosen: boolean,
+  measure: HiitMeasure = 'time',
 ): ExerciseDraft {
   if (e.type === type || !isFresh(e))
     return chosen && e.type === type ? { ...e, typeChosen: true } : e;
@@ -371,7 +373,7 @@ export function changeType(
     type === 'weights'
       ? newWeightExercise(unit, e.name)
       : type === 'hiit'
-        ? newHiitExercise(e.name)
+        ? newHiitExercise(measure, e.name)
         : newCardioExercise(e.name);
   return {
     ...next,

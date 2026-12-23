@@ -4,6 +4,8 @@ export type Unit = 'kg' | 'lb';
 /** Only 'level' for v1; kept as a union so more metrics can be added later. */
 export type CardioMetric = 'level';
 export type ExerciseType = 'weights' | 'cardio' | 'hiit';
+/** What a HIIT exercise's sets record besides the level: a time or a distance (no unit). */
+export type HiitMeasure = 'time' | 'distance';
 
 /** One "reps at weight" part of a set, e.g. "8 at 120". */
 export interface Segment {
@@ -47,15 +49,16 @@ export interface CardioExercise {
 }
 
 /**
- * One HIIT set: a time, a distance or both, at a level, e.g. "0:30 · 120 at level 8".
- * Timestamps as in WeightSet.
+ * One HIIT set: a time or a distance (per the exercise's measure) at a level, e.g. "0:30 at
+ * level 8". Sets saved while an exercise could have both may have both. Timestamps as in
+ * WeightSet.
  */
 export interface HiitSet {
   startedAt: number;
   endedAt: number;
-  /** How long it took; absent if only the distance was entered. */
+  /** How long it took. */
   seconds?: number;
-  /** How far, with no unit; absent if only the time was entered. */
+  /** How far, with no unit. */
   distance?: number;
   level: number;
 }
@@ -64,6 +67,7 @@ export interface HiitExercise {
   id: string;
   name: string;
   type: 'hiit';
+  measure: HiitMeasure;
   sets: HiitSet[];
 }
 
@@ -102,4 +106,8 @@ interface NameStats {
 
 /** Entry in the exercise-name cache that feeds the combo box. */
 export type ExerciseName = NameStats &
-  ({ type: 'weights'; unit: Unit } | { type: 'cardio'; metric: CardioMetric } | { type: 'hiit' });
+  (
+    | { type: 'weights'; unit: Unit }
+    | { type: 'cardio'; metric: CardioMetric }
+    | { type: 'hiit'; measure: HiitMeasure }
+  );

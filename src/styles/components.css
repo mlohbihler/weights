@@ -419,6 +419,9 @@ select:focus {
   width: 4.2rem;
 }
 /* HIIT: time or distance */
+.unit-select.measure {
+  width: 6.6rem;
+}
 .icon-button.small {
   width: 36px;
   height: 36px;
@@ -517,10 +520,6 @@ select:focus {
 .segment input.duration,
 .segment input.amount {
   width: 4.4rem;
-}
-/* A HIIT set has two such fields before its level; narrower, so all fit on a 375px phone. */
-.segment.hiit input.amount {
-  width: 3.6rem;
 }
 .segment input.weight {
   width: 4.2rem;

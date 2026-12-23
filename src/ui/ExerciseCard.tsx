@@ -37,7 +37,7 @@ import {
   type SetTiming,
 } from '../model/setTiming';
 import { clockTime } from '../model/time';
-import type { ExerciseName, Unit } from '../model/types';
+import type { ExerciseName, HiitMeasure, Unit } from '../model/types';
 import { nameKey } from '../model/validate';
 import type { Editor } from '../state/editor';
 import { settings } from '../state/settings';
@@ -221,7 +221,7 @@ export function ExerciseCard({
               defaultSetWeight(withUnit, found, level),
               // The Reps in a first set setting is for weights only.
               defaultSetReps(withUnit, e.type === 'weights' ? settings.value.firstSetReps : 0),
-              withUnit.type === 'hiit' ? defaultSetDistance(withUnit) : undefined,
+              defaultSetDistance(withUnit),
             ),
           ],
         };
@@ -323,7 +323,24 @@ export function ExerciseCard({
             <option value="lb">lb</option>
           </select>
         ) : (
-          <span class="metric-label">level</span>
+          <select
+            class="unit-select measure"
+            aria-label="Time or distance"
+            value={ex.measure}
+            // Fixed once a set exists: switching would change what its entries mean.
+            disabled={ex.sets.length > 0}
+            onChange={(e) => {
+              const measure = e.currentTarget.value as HiitMeasure;
+              editor.update((d) =>
+                mapSetExercise(d, ex.id, (x) =>
+                  x.type === 'hiit' ? { ...x, measure, measureChosen: true } : x,
+                ),
+              );
+            }}
+          >
+            <option value="time">time</option>
+            <option value="distance">distance</option>
+          </select>
         )}
         <button
           type="button"
@@ -520,6 +537,7 @@ function SetRow(props: SetRowProps) {
                   key={g.id}
                   editor={editor}
                   exerciseId={ex.id}
+                  measure={ex.measure}
                   setId={set.id}
                   segment={g}
                   index={index}
@@ -703,7 +721,7 @@ function SetRow(props: SetRowProps) {
 
 /**
  * A set's read-only lines, one per drop: "8 at 110 kg", then "4 at 97.5 kg". A HIIT set
- * has one: "0:30 · 120 at level 8", or just the time or the distance.
+ * has one: "0:30 at level 8" or "500 at level 8".
  */
 function SetLines({ set, exercise: ex }: { set: SetDraft; exercise: SetExerciseDraft }) {
   return (
@@ -725,7 +743,7 @@ function SetLines({ set, exercise: ex }: { set: SetDraft; exercise: SetExerciseD
   );
 }
 
-/** "0:30 · 120", "0:30" or "120" for a HIIT set's time and distance; "–" if neither is valid. */
+/** "0:30" or "120" for a HIIT set (both, if it was saved with both); "–" if not valid. */
 function hiitEffortText(g: SegmentDraft): string {
   const seconds = parseHiitTime(g.reps);
   const distance = parseHiitDistance(g.distance ?? '');
@@ -746,52 +764,58 @@ function setText(set: SetDraft, ex: SetExerciseDraft): string {
   return `${parts} ${ex.unit}`;
 }
 
-/** The accessible name of a set's first field: reps, or a HIIT set's time. */
-const firstFieldName = (ex: SetExerciseDraft) => (ex.type === 'hiit' ? 'time' : 'reps');
+/** The accessible name of a set's first field: reps, or a HIIT set's time or distance. */
+const firstFieldName = (ex: SetExerciseDraft) => (ex.type === 'hiit' ? ex.measure : 'reps');
 
 /**
- * A HIIT set's fields: the time and the distance (either or both), then the level (with
- * − / +). Entering either records the set's end, as reps do for weights (see editSegment).
+ * A HIIT set's fields: the time or the distance, then the level (with − / +). Entering the
+ * time or distance records the set's end, as reps do for weights (see editSegment). A set
+ * saved with both shows both, so either can be corrected.
  */
 function HiitSegment(props: {
   editor: Editor;
   exerciseId: string;
+  measure: HiitMeasure;
   setId: string;
   segment: SegmentDraft;
   index: number;
   previous: SegmentDraft | undefined;
   onStepLevel: (fallback: string, direction: -1 | 1) => void;
 }) {
-  const { editor, exerciseId, setId, segment: g, index, previous } = props;
+  const { editor, exerciseId, measure, setId, segment: g, index, previous } = props;
   const what = `Set ${index + 1}`;
   const levelFallback = previous?.weight ?? '';
   const set = (field: 'reps' | 'distance', value: string) =>
     editor.update((d) => editSegment(d, exerciseId, setId, g.id, field, value, Date.now()));
   return (
-    <div class="segment hiit">
-      <input
-        class="amount"
-        type="text"
-        inputMode="decimal"
-        value={g.reps}
-        placeholder={previous?.reps || 'sec'}
-        aria-label={`${what} time`}
-        onInput={(e) => set('reps', e.currentTarget.value)}
-        onBlur={(e) => {
-          // Show what was understood: "130" (seconds) becomes "2:10".
-          const seconds = parseHiitTime(e.currentTarget.value);
-          if (seconds !== null) set('reps', formatDuration(seconds));
-        }}
-      />
-      <input
-        class="amount"
-        type="text"
-        inputMode="decimal"
-        value={g.distance ?? ''}
-        placeholder={previous?.distance || 'dist'}
-        aria-label={`${what} distance`}
-        onInput={(e) => set('distance', e.currentTarget.value)}
-      />
+    <div class="segment">
+      {(measure === 'time' || g.reps) && (
+        <input
+          class="amount"
+          type="text"
+          inputMode="decimal"
+          value={g.reps}
+          placeholder={previous?.reps || 'sec'}
+          aria-label={`${what} time`}
+          onInput={(e) => set('reps', e.currentTarget.value)}
+          onBlur={(e) => {
+            // Show what was understood: "130" (seconds) becomes "2:10".
+            const seconds = parseHiitTime(e.currentTarget.value);
+            if (seconds !== null) set('reps', formatDuration(seconds));
+          }}
+        />
+      )}
+      {(measure === 'distance' || g.distance) && (
+        <input
+          class="amount"
+          type="text"
+          inputMode="decimal"
+          value={g.distance ?? ''}
+          placeholder={previous?.distance || 'distance'}
+          aria-label={`${what} distance`}
+          onInput={(e) => set('distance', e.currentTarget.value)}
+        />
+      )}
       <span class="at">at</span>
       <Stepper
         class="weight"

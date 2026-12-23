@@ -1,5 +1,13 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Exercise, ExerciseName, Workout } from '../model/types';
+import type {
+  Exercise,
+  ExerciseName,
+  HiitExercise,
+  HiitMeasure,
+  HiitSet,
+  Workout,
+} from '../model/types';
+import { nameKey } from '../model/validate';
 
 /** [date, startTime, id]: the order the history shows; id makes it unique for paging. */
 export type WorkoutOrderKey = [string, string, string];
@@ -20,7 +28,7 @@ export interface WeightsDB extends DBSchema {
 export type Db = IDBPDatabase<WeightsDB>;
 
 export const DB_NAME = 'weights-db';
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 
 /** Where the workouts saved before locations existed were done (see version 2). */
 export const FIRST_LOCATION = 'Centennial CC';
@@ -69,8 +77,39 @@ export function openWeightsDb(name = DB_NAME): Promise<Db> {
           names = await names.continue();
         }
       }
+      // Version 4: a HIIT exercise records times or distances again (`measure`), worked out
+      // from its sets, which keep whatever they have. The name cache takes the latest one's.
+      if (oldVersion >= 1 && oldVersion < 4) {
+        const latest = new Map<string, HiitMeasure>();
+        let cursor = await tx.objectStore('workouts').index('order').openCursor();
+        while (cursor) {
+          const w = cursor.value;
+          if (w.exercises.some((e) => e.type === 'hiit')) {
+            const exercises = w.exercises.map((e) =>
+              e.type === 'hiit' ? { ...e, measure: measureOf(e.sets) } : e,
+            );
+            for (const e of exercises) {
+              if (e.type === 'hiit') latest.set(nameKey(e.name), e.measure);
+            }
+            await cursor.update({ ...w, exercises });
+          }
+          cursor = await cursor.continue();
+        }
+        let names = await tx.objectStore('exerciseNames').openCursor();
+        while (names) {
+          const n = names.value;
+          if (n.type === 'hiit') await names.update({ ...n, measure: latest.get(n.key) ?? 'time' });
+          names = await names.continue();
+        }
+      }
     },
   });
+}
+
+/** What a version 3 HIIT exercise's sets record: distances only if none has a time. */
+function measureOf(sets: HiitSet[]): HiitMeasure {
+  const timed = sets.some((s) => s.seconds !== undefined);
+  return !timed && sets.some((s) => s.distance !== undefined) ? 'distance' : 'time';
 }
 
 /** A HIIT exercise as version 2 stored it. */
@@ -87,7 +126,8 @@ function toV3(e: Exercise): Exercise {
   if (e.type !== 'hiit') return e;
   const old = e as unknown as HiitV2;
   if (old.measure === undefined) return e;
-  return {
+  // Version 4 works out `measure` again.
+  const v3: Omit<HiitExercise, 'measure'> = {
     id: old.id,
     name: old.name,
     type: 'hiit',
@@ -99,4 +139,5 @@ function toV3(e: Exercise): Exercise {
           : { ...set, seconds: amount },
     ),
   };
+  return v3 as Exercise;
 }

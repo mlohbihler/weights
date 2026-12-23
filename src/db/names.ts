@@ -18,7 +18,7 @@ function namesIn(exercises: Exercise[]): Map<string, Exercise> {
 function toEntry(key: string, e: Exercise, useCount: number, lastUsed: number): ExerciseName {
   const base = { key, name: e.name, useCount, lastUsed };
   if (e.type === 'weights') return { ...base, type: 'weights', unit: e.unit };
-  if (e.type === 'hiit') return { ...base, type: 'hiit' };
+  if (e.type === 'hiit') return { ...base, type: 'hiit', measure: e.measure };
   return { ...base, type: 'cardio', metric: e.metric };
 }
 

@@ -70,6 +70,7 @@ export function defaultSetReps(exercise: SetExerciseDraft, firstSet = 0): string
   if (!previous) return firstSet > 0 ? String(firstSet) : '';
   const reps = previous.segments[0]?.reps ?? '';
   if (exercise.type === 'hiit') {
+    if (exercise.measure === 'distance') return '';
     // As it would be shown: "30" becomes "0:30".
     const seconds = parseHiitTime(reps);
     return seconds === null ? '' : formatDuration(seconds);
@@ -77,8 +78,9 @@ export function defaultSetReps(exercise: SetExerciseDraft, firstSet = 0): string
   return parseReps(reps) === null ? '' : reps.trim();
 }
 
-/** A new HIIT set's distance: the previous set's, if it had a valid one. */
-export function defaultSetDistance(exercise: SetExerciseDraft): string {
+/** A new set's distance, for a HIIT exercise that records distances: the previous set's. */
+export function defaultSetDistance(exercise: SetExerciseDraft): string | undefined {
+  if (exercise.type !== 'hiit' || exercise.measure !== 'distance') return undefined;
   const typed = exercise.sets[exercise.sets.length - 1]?.segments[0]?.distance ?? '';
   const distance = parseHiitDistance(typed);
   return distance === null ? '' : String(distance);

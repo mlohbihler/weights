@@ -1,4 +1,4 @@
-import type { CardioMetric, Exercise, Unit, WorkoutData } from './types';
+import type { CardioMetric, Exercise, HiitMeasure, Unit, WorkoutData } from './types';
 import { localDate, localTime } from './time';
 import { nameKey } from './validate';
 
@@ -72,13 +72,16 @@ export interface CardioExerciseDraft {
 
 /**
  * A HIIT exercise. Its sets are SetDrafts with exactly one segment, whose `reps` holds the
- * time, `distance` the distance and `weight` the level, so sets work as they do for
+ * time or `distance` the distance (per `measure`), and `weight` the level, so sets work as for
  * weights: Start set, End set, rest, editing and the set menu.
  */
 export interface HiitExerciseDraft {
   id: string;
   name: string;
   type: 'hiit';
+  measure: HiitMeasure;
+  /** True once the user picks time or distance themselves. */
+  measureChosen?: boolean;
   /** See WeightExerciseDraft.typeChosen. */
   typeChosen?: boolean;
   /** See WeightExerciseDraft.planned. */
@@ -162,7 +165,7 @@ function inStartedOrder(exercises: readonly Exercise[]): Exercise[] {
 function planExercise(e: Exercise): ExerciseDraft {
   const plan = { planned: true, closed: true } as const;
   if (e.type === 'weights') return { ...newWeightExercise(e.unit, e.name), ...plan };
-  if (e.type === 'hiit') return { ...newHiitExercise(e.name), ...plan };
+  if (e.type === 'hiit') return { ...newHiitExercise(e.measure, e.name), ...plan };
   return { ...newCardioExercise(e.name), metric: e.metric, ...plan };
 }
 
@@ -200,8 +203,8 @@ export function newWeightExercise(unit: Unit, name = ''): WeightExerciseDraft {
   return { id: newId(), name, type: 'weights', unit, sets: [] };
 }
 
-export function newHiitExercise(name = ''): HiitExerciseDraft {
-  return { id: newId(), name, type: 'hiit', sets: [] };
+export function newHiitExercise(measure: HiitMeasure = 'time', name = ''): HiitExerciseDraft {
+  return { id: newId(), name, type: 'hiit', measure, sets: [] };
 }
 
 export function newCardioExercise(name = ''): CardioExerciseDraft {

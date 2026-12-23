@@ -382,8 +382,8 @@ describe('version 2 update', () => {
   });
 });
 
-describe('version 3 update', () => {
-  it("turns a HIIT set's amount into its time or distance", async () => {
+describe('version 3 and 4 updates', () => {
+  it("turn a HIIT set's amount into its time or distance, keeping which one it was", async () => {
     const name = `test-${crypto.randomUUID()}`;
     const v2 = await openDB(name, 2, {
       upgrade(old) {
@@ -424,12 +424,14 @@ describe('version 3 update', () => {
         id: 't',
         name: 'Rower',
         type: 'hiit',
+        measure: 'time',
         sets: [{ startedAt: 1, endedAt: 2, seconds: 30, level: 8 }],
       },
       {
         id: 'd',
         name: 'Ski',
         type: 'hiit',
+        measure: 'distance',
         sets: [{ startedAt: 1, endedAt: 2, distance: 30, level: 8 }],
       },
     ]);
@@ -437,9 +439,56 @@ describe('version 3 update', () => {
       key: 'rower',
       name: 'Rower',
       type: 'hiit',
+      measure: 'time',
       lastUsed: 5,
       useCount: 1,
     });
+    updated.close();
+  });
+
+  it('version 4 works out time or distance from version 3 sets, losing nothing', async () => {
+    const name = `test-${crypto.randomUUID()}`;
+    const v3 = await openDB(name, 3, {
+      upgrade(old) {
+        const workouts = old.createObjectStore('workouts', { keyPath: 'id' });
+        workouts.createIndex('order', ['date', 'startTime', 'id']);
+        old
+          .createObjectStore('exerciseNames', { keyPath: 'key' })
+          .createIndex('lastUsed', 'lastUsed');
+      },
+    });
+    const at = { startedAt: 1, endedAt: 2, level: 8 };
+    const rower = (sets: object[]) => ({ id: 'r', name: 'Rower', type: 'hiit', sets });
+    const put = (id: string, date: string, sets: object[]) =>
+      v3.put('workouts', {
+        ...workout(id, date, '18:00', []),
+        updatedAt: 5,
+        exercises: [chest, rower(sets)],
+      });
+    // Put out of order: the cache follows the latest workout by date.
+    await put('new', '2026-11-08', [{ ...at, distance: 500 }]);
+    await put('old', '2026-11-01', [
+      { ...at, seconds: 30, distance: 120 },
+      { ...at, distance: 9 },
+    ]);
+    const cached = { key: 'rower', name: 'Rower', type: 'hiit', lastUsed: 5, useCount: 2 };
+    await v3.put('exerciseNames', cached);
+    v3.close();
+
+    const updated = await openWeightsDb(name);
+    expect((await updated.get('workouts', 'new'))?.exercises).toEqual([
+      chest,
+      { ...rower([{ ...at, distance: 500 }]), measure: 'distance' },
+    ]);
+    expect((await updated.get('workouts', 'old'))?.exercises[1]).toEqual({
+      ...rower([
+        { ...at, seconds: 30, distance: 120 },
+        { ...at, distance: 9 },
+      ]),
+      measure: 'time',
+    });
+    expect((await updated.get('workouts', 'new'))?.updatedAt).toBe(5);
+    expect(await updated.get('exerciseNames', 'rower')).toEqual({ ...cached, measure: 'distance' });
     updated.close();
   });
 });
