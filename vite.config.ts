@@ -43,7 +43,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Everything the app needs is precached; it makes no other network requests.
+        // Everything the app needs is precached; its only other requests are
+        // backups to the user's Space, which the worker leaves alone.
         globPatterns: ['**/*.{html,js,css,svg,png,webmanifest}'],
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,

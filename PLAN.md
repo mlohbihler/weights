@@ -128,9 +128,9 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
    - **Default unit** (kg | lb) for exercises that have never been logged; the others keep the unit they were last logged in.
    - **Weight step** per unit for − / + (default 5 kg / 5 lb), picked from common increments (kg: 0.5, 1, 1.25, 2, 2.5, 5, 10; lb: 1, 1.25, 2.5, 5, 10, 15, 20).
    - **Reps** (section): **Reps in a first set** (default 12, 1–30 or **Leave empty**) for an exercise's first set, and **Reps in a new drop** for **+ drop** (default 3, 1–15 or **Leave empty**). Later sets repeat the previous set's reps.
-   - **About:** version and build date, the number of workouts stored, and a note that they exist only in this browser.
+   - **About:** version and build date, the number of workouts stored, and a note on where they're stored.
    - Saved in `localStorage` (`weights:settings`, prefixed because serotonin.ai is shared with other apps): a few bytes every screen needs at startup, read synchronously. Each field falls back to its default on its own if missing or damaged, and a change in another tab applies straight away (`storage` event).
-   - (JSON export/import is deferred to a later version.)
+   - **Backup** (section): connects a DigitalOcean Space, then shows the last backup, with **Back up now**, **Restore…** and **Disconnect**. See [BACKUP.md](BACKUP.md). Requests are signed in the browser (AWS Signature V4, no library). The connection is in `localStorage` (`weights:backup`) and is never part of a backup. When `DB_VERSION` goes up, `parseBackup` must convert older backups (`BACKUP_DATA_VERSION`; a test checks they match).
 
 **Combo box:** a small custom accessible combobox (ARIA 1.2 pattern) that filters previous names by substring, sorts them by recency, and accepts any new text. Picking a known name pre-fills its last type. **Unit default** (`applyLastUse`): a weights exercise takes the unit from its last use (the most recent earlier workout with sets of it, via `findLastUse`), or the settings default if it has never been used. It stops applying once the user picks a unit or the exercise has sets. Suggestions refresh each time the list opens, so names saved earlier in the same workout appear. **No duplicates** (`resolveDuplicate`): a workout has each exercise once. Finishing a name (picking it, Enter, or leaving the field) that another exercise in the workout already has scrolls to that one instead; the new, empty card goes away; a new card with sets that fit (same type, unit or time/distance) gives them to that one, in the order they were started; and any other card gets its old name back.
 
@@ -168,6 +168,10 @@ weights/
     pwa.ts             # registerSW, update checks (start, foreground, hourly), applyUpdate
     app.tsx            # top-level layout + route switch
     router.ts          # hash router (a signal holding the current route)
+    backup/
+      file.ts          # backup file: write, check, restore (merge)
+      spaces.ts        # DigitalOcean Spaces client (signed put, get, list)
+      backup.ts        # connection, automatic backups, status signals
     db/
       schema.ts        # openDB + migrations
       workouts.ts      # CRUD, list by date, last use of an exercise, previous workout
@@ -188,6 +192,7 @@ weights/
       editor.ts        # draft signal + debounced, serialised autosave; flush on hide/leave
       settings.ts      # settings signal (default unit, weight steps), saved in localStorage
     ui/                # Preact components
+      BackupSettings.tsx # the Backup section of Settings
       ExerciseItem.tsx # picks the card by type; name-based type default
       CardioCard.tsx
       TypeToggle.tsx
@@ -235,7 +240,7 @@ Milestones 1–4 give a usable weights log. Cardio, the combo box and the PWA la
 
 1. **Hosting:** `serotonin.ai/weights/`, copied into the `mlohbihler.github.io` repo by `deploy.sh`, like bothub and portfolio. Source in a separate `weights` repo.
 2. **Cardio metrics:** "level" only for now.
-3. **Export/import:** not in v1.
+3. **Export/import:** not in v1. Added later as backups to a DigitalOcean Space, uploaded straight from the browser with a key the user enters, to avoid running a server.
 4. **Multiple workouts per date:** allowed. Each workout records a start time (used for ordering) and an optional end time.
 5. **Ending a workout:** an End button records the end time. It can be undone with Resume for 10 minutes.
 6. **UI framework:** Preact with signals. No component library; the combo box is written in-house.
@@ -246,6 +251,5 @@ Milestones 1–4 give a usable weights log. Cardio, the combo box and the PWA la
 
 ## 10. Later
 
-- JSON export/import for backup.
 - More cardio metrics (speed, incline, distance).
 - Timing metrics beyond each set's details: average rest per exercise or workout, a live rest timer since the last set ended.

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { backupConfig } from '../backup/backup';
 import { getDb } from '../db/instance';
 import { countWorkouts } from '../db/workouts';
 import type { Unit } from '../model/types';
@@ -10,6 +11,7 @@ import {
   WEIGHT_STEP_CHOICES,
 } from '../state/settings';
 import { formatVersion } from '../version';
+import { BackupSettings } from './BackupSettings';
 import { PageHeader } from './PageHeader';
 import { Segmented } from './Segmented';
 
@@ -20,11 +22,13 @@ const UNITS = [
 
 /**
  * Settings (#/settings): the default unit, the weight step per unit, the reps in a new
- * drop, and version info.
+ * drop, backups, and version info.
  */
 export function Settings() {
   const s = settings.value;
   const [count, setCount] = useState<number | null>(null);
+  /** Goes up when a backup is restored, to count the workouts again. */
+  const [restores, setRestores] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -37,7 +41,7 @@ export function Settings() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [restores]);
 
   return (
     <>
@@ -120,6 +124,8 @@ export function Settings() {
         </p>
       </section>
 
+      <BackupSettings onRestored={() => setRestores((n) => n + 1)} />
+
       <section class="settings-group" aria-labelledby="about-title">
         <h2 id="about-title" class="group-title">
           About
@@ -135,8 +141,9 @@ export function Settings() {
           </div>
         </dl>
         <p class="hint">
-          Workouts are stored only in this browser on this device, so clearing its data for this
-          site deletes them.
+          {backupConfig.value
+            ? 'Workouts are stored in this browser on this device, and backed up to your Space.'
+            : 'Workouts are stored only in this browser on this device, so clearing its data for this site deletes them.'}
         </p>
       </section>
     </>

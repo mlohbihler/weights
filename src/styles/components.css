@@ -1006,6 +1006,31 @@ select:focus {
 .settings-group .hint {
   margin: 0.5rem 0.25rem 0;
 }
+/* A row with its field on a line of its own */
+.settings-row.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.3rem;
+  padding: 0.6rem 1rem 0.8rem;
+}
+.settings-row.stacked input,
+.settings-row.stacked select {
+  width: 100%;
+}
+.settings-group .backup-error {
+  color: var(--danger);
+}
+.backup-space {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
 
 /* Windows high-contrast and other forced-colour modes */
 @media (forced-colors: active) {

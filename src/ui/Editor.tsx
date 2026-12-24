@@ -1,3 +1,4 @@
+import { backUpSoon } from '../backup/backup';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
 import { listNames } from '../db/names';
@@ -267,7 +268,7 @@ function WorkoutEnd({ editor }: { editor: EditorStore }) {
             // A set done as it was filled in counts as done (see finishOpenSets).
             editor.update((x) => endWorkout(finishOpenSets(x, now.getTime()), now));
             setNow(Date.now());
-            void editor.flush();
+            void editor.flush().then(backUpSoon);
           }}
         >
           End workout

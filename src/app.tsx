@@ -1,3 +1,5 @@
+import { useEffect } from 'preact/hooks';
+import { backUpSoon } from './backup/backup';
 import { route } from './router';
 import { History } from './ui/History';
 import { Settings } from './ui/Settings';
@@ -7,6 +9,14 @@ import { WorkoutPage } from './ui/WorkoutPage';
 
 export function App() {
   const r = route.value;
+  // On opening the app, and on coming back to the list from a workout or from Settings.
+  const onList = r.name === 'history';
+  useEffect(backUpSoon, [onList]);
+  // One that couldn't be made offline.
+  useEffect(() => {
+    window.addEventListener('online', backUpSoon);
+    return () => window.removeEventListener('online', backUpSoon);
+  }, []);
   return (
     <div class="app">
       <UpdateBanner />
