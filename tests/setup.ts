@@ -3,11 +3,15 @@
  * `// @vitest-environment jsdom`; this fills the gaps jsdom has and cleans up renders.
  */
 import 'fake-indexeddb/auto';
-import { afterEach } from 'vitest';
+import { afterAll, afterEach } from 'vitest';
 
 if (typeof window !== 'undefined') {
   const { cleanup } = await import('@testing-library/preact');
   afterEach(() => cleanup());
+  // Preact runs effects after the next frame or 35 ms, whichever is first. Closing the test
+  // page stops its frames but not that timer, which then fails the run by calling the page's
+  // missing cancelAnimationFrame. So let it fire before the page goes.
+  afterAll(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
   // jsdom has no <dialog> behaviour: model showModal/close and the async close event.
   const proto = window.HTMLDialogElement.prototype as HTMLDialogElement & {
