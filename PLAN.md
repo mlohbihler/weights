@@ -60,12 +60,18 @@ interface CardioExercise {
 }
 type Exercise = WeightExercise | CardioExercise;
 
+interface Location {
+  id: string;
+  name: string;
+}
+
 interface Workout {
   id: string; // crypto.randomUUID()
   date: string; // 'YYYY-MM-DD' (local date)
   startTime: string; // 'HH:mm' (local, 24h); several workouts may share a date
   endTime?: string; // 'HH:mm'; absent while the workout is in progress
   endedAt?: number; // epoch ms when End was pressed; drives the 10-minute Resume window
+  locationId?: string; // where it was done; absent when not given
   exercises: Exercise[]; // ordered
   updatedAt: number;
 }
@@ -73,14 +79,16 @@ interface Workout {
 
 ### IndexedDB (`weights-db`, v1)
 
-| Store           | Key                               | Indexes                            | Contents                                                                                                                          |
-| --------------- | --------------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `workouts`      | `id`                              | `order` on `[date, startTime, id]` | Whole workout docs, with exercises embedded (one write per autosave, simple and atomic)                                           |
-| `exerciseNames` | `key` (lower-cased, trimmed name) | `lastUsed`                         | `{ key, name, type, unit/metric, lastUsed, useCount }` for the combo box and for defaulting type/unit when a known name is picked |
+| Store           | Key                                                  | Indexes                                          | Contents                                                                                                                          |
+| --------------- | ---------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `workouts`      | `id`                                                 | `order` on `[date, startTime, id]`, `locationId` | Whole workout docs, with exercises embedded (one write per autosave, simple and atomic)                                           |
+| `locations`     | `id`                                                 |                                                  | `{ id, name }`                                                                                                                    |
+| `exerciseNames` | `[locationId, key]` (key: lower-cased, trimmed name) | `lastUsed` on `[locationId, lastUsed]`           | `{ key, name, type, unit/metric, lastUsed, useCount }` for the combo box and for defaulting type/unit when a known name is picked |
 
 - **Scale:** expect years of workouts (thousands). Workouts are rarely deleted, so nothing is ever loaded all at once: the history reads one page at a time (`listWorkoutsPage`, 30 per page) with a cursor over the `order` index, newest first. `id` is part of the index so page boundaries are exact even when workouts share a date and start time. A test walks ~1,300 workouts across pages.
+- **Exercises belong to a location** (or to none): the same name at two locations is two exercises, each with its own suggestions entry, type, unit, Max, Last and last level, since another gym's machine isn't comparable. A location is stored with its first workout and removed when no workout uses it.
 - `exerciseNames` is a derived cache, updated in the same transaction as each workout save and rebuildable from `workouts`. Names are dropped when their last use is deleted.
-- Use `onupgradeneeded` with versioned migrations from the start. Version 2 gives every workout saved before locations existed the location "Centennial CC" (`FIRST_LOCATION`); one with a location already keeps it.
+- Use `onupgradeneeded` with versioned migrations from the start. Version 5 turned locations from text on each workout into records with ids, and gave them their exercises. Version 2 gives every workout saved before locations existed the location "Centennial CC" (`FIRST_LOCATION`); one with a location already keeps it.
 - Call `navigator.storage.persist()` on first save so the browser is less likely to evict the data.
 
 ## 4. Autosave rules ("save as entered, but not if incomplete")
@@ -100,7 +108,7 @@ The UI holds a **draft** in memory, as a signal. An `effect` watches it, debounc
 **Screens**
 
 1. **History** (`#/`): workouts newest first (by date, then start time), grouped by month, loading more pages as you scroll (infinite scroll with a sentinel element and `IntersectionObserver`). Each card shows the date (and location, if given: "Fri 27 Nov · Home"), the time range and duration ("10:05–11:12 · 1h 07m", or an "In progress" badge if not ended) and a one-line summary ("Chest press 4×, Step machine 5:00"). A floating **+ New workout** button defaults to now and starts with the last workout's exercises (see below).
-2. **Workout editor** (`#/workout/<id>`): date and start-time pickers, an optional **location** (free text, saved trimmed; suggestions are earlier workouts' locations, most recent first, from `listLocations`; a new workout starts at the location used last, from the most recent workout that has one), then one card per exercise:
+2. **Workout editor** (`#/workout/<id>`): date and start-time pickers, an optional **location** (`LocationField`: a list of the known ones, most recent first, plus **None** and **New location…**, which takes a name; a new workout starts at the location used last, from the most recent workout that has one, with the exercises of the last workout there; picking another location swaps the copies nothing was entered into for that location's (`replaceCopies`) and keeps the rest), then one card per exercise:
    - **A new workout starts as a copy of the last one** (`findPreviousWorkout`, `copyExercisesFrom`): the exercises of the most recent earlier workout that has any, in the order their first sets were started (cardio and skipped exercises have no start time, so they keep their places in the list), with their types and units but no sets, on the assumption that the workout will be the same. A note above them ("Exercises from your last workout (Wed, Nov 25).") offers **Clear**, with Undo, for a day that's different; each is a single line until it's pressed, with a ✕ to remove it (Undo in the toast). Copies get the name defaults as if the name had been typed, so renaming one picks up the new name's type and unit. Until the workout is first saved, the hint under **End workout** says what starts it ("Start a set to begin the workout.").
    - Name combo box, a weights/cardio toggle (only while nothing has been entered, so switching never discards data; a known name sets the type unless the user chose it), and a unit select (kg/lb, or level).
    - Weights: numbered set rows. Only the latest set shows editing controls (`[reps] at [weight]` steppers and **+ drop**); once a new set is started, earlier sets collapse to compact read-only lines, one per drop ("8 at 110 kg", then "4 at 97.5 kg" on the line below). **Tap a finished set's line** to edit it (on a closed card this opens the exercise with that set ready); its **Done** link closes it again. **Long-press** a set (or right-click; keyboard: Enter on the set number) for its options menu: **Edit set** (reopens an earlier set, with a **Done** link; starting a new set closes it again), **Remove drop N**, **Delete set**, Cancel. A plain tap on the set number explains the long press. Only the latest set has a delete ✕ (in its footer, with Undo, and only once it has no drops), so a stray tap can't remove an earlier one. The latest drop of the set being edited does (so drops come off last first; once it's gone, the drop above gets it): a small ✕ in the set-number column (empty on drop rows, so the row keeps its width on a 375px screen), with Undo, for a drop added by mistake.
@@ -193,6 +201,7 @@ weights/
       settings.ts      # settings signal (default unit, weight steps), saved in localStorage
     ui/                # Preact components
       BackupSettings.tsx # the Backup section of Settings
+      LocationField.tsx # picks a location; swaps a new workout's copied exercises
       ExerciseItem.tsx # picks the card by type; name-based type default
       CardioCard.tsx
       TypeToggle.tsx
@@ -247,7 +256,7 @@ Milestones 1–4 give a usable weights log. Cardio, the combo box and the PWA la
 7. **Set timing:** **Start set** records each set's start; the first reps entry records its end (weight changes don't). Shown only under a set's details, and used for set duration and rest times. Cardio intervals have no timestamps.
 8. **Deleting workouts:** needs confirmation and is permanent; workouts are expected to pile up over years, so the history is paged.
 9. **Weight defaults:** first set = heaviest weight from the last workout with the exercise; later sets = lowest weight of the previous set. The unit defaults to the one used last time. A new drop starts at 3 reps, which is a setting.
-10. **New workouts:** start with the last workout's exercises in the order they were started, on the assumption that the workout will be the same. Copies are saved with the workout once something is entered, even if unused.
+10. **New workouts:** start with the exercises of the last workout at the same location, in the order they were started, on the assumption that the workout will be the same. Copies are saved with the workout once something is entered, even if unused.
 
 ## 10. Later
 

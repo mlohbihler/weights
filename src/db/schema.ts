@@ -5,9 +5,11 @@ import type {
   HiitExercise,
   HiitMeasure,
   HiitSet,
+  Location,
   Workout,
 } from '../model/types';
-import { nameKey } from '../model/validate';
+import { nameKey, normalizeName } from '../model/validate';
+import { nameEntries } from './names';
 
 /** [date, startTime, id]: the order the history shows; id makes it unique for paging. */
 export type WorkoutOrderKey = [string, string, string];
@@ -16,19 +18,27 @@ export interface WeightsDB extends DBSchema {
   workouts: {
     key: string;
     value: Workout;
-    indexes: { order: WorkoutOrderKey };
+    /** locationId leaves out workouts with no location. */
+    indexes: { order: WorkoutOrderKey; locationId: string };
+  };
+  /** The locations that workouts point to; one no workout uses any more is removed. */
+  locations: {
+    key: string;
+    value: Location;
   };
   exerciseNames: {
-    key: string;
+    /** [locationId, key] */
+    key: [string, string];
     value: ExerciseName;
-    indexes: { lastUsed: number };
+    /** [locationId, lastUsed] */
+    indexes: { lastUsed: [string, number] };
   };
 }
 
 export type Db = IDBPDatabase<WeightsDB>;
 
 export const DB_NAME = 'weights-db';
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 
 /** Where the workouts saved before locations existed were done (see version 2). */
 export const FIRST_LOCATION = 'Centennial CC';
@@ -51,8 +61,9 @@ export function openWeightsDb(name = DB_NAME): Promise<Db> {
       if (oldVersion >= 1 && oldVersion < 2) {
         let cursor = await tx.objectStore('workouts').openCursor();
         while (cursor) {
-          if (!cursor.value.location)
-            await cursor.update({ ...cursor.value, location: FIRST_LOCATION });
+          const w = cursor.value as WorkoutV4;
+          if (!w.location)
+            await cursor.update({ ...w, location: FIRST_LOCATION } as unknown as Workout);
           cursor = await cursor.continue();
         }
       }
@@ -102,8 +113,48 @@ export function openWeightsDb(name = DB_NAME): Promise<Db> {
           names = await names.continue();
         }
       }
+      // Version 5: locations are records with ids, which workouts point to, and exercise
+      // names belong to a location.
+      if (oldVersion < 5) {
+        const locations = db.createObjectStore('locations', { keyPath: 'id' });
+        const workouts = tx.objectStore('workouts');
+        workouts.createIndex('locationId', 'locationId');
+        db.deleteObjectStore('exerciseNames');
+        const names = db.createObjectStore('exerciseNames', { keyPath: ['locationId', 'key'] });
+        names.createIndex('lastUsed', ['locationId', 'lastUsed']);
+        const converted = withLocationIds((await workouts.getAll()) as WorkoutV4[]);
+        for (const l of converted.locations) await locations.put(l);
+        for (const w of converted.workouts) await workouts.put(w);
+        for (const n of nameEntries(converted.workouts)) await names.put(n);
+      }
     },
   });
+}
+
+/** A workout as versions 2 to 4 stored it: the location was just its name. */
+export type WorkoutV4 = Omit<Workout, 'locationId'> & { location?: string };
+
+/** Turns version 4 workouts' location names into locations with ids, one per name. */
+export function withLocationIds(old: readonly WorkoutV4[]): {
+  workouts: Workout[];
+  locations: Location[];
+} {
+  const byName = new Map<string, Location>();
+  // Oldest first, so a location is named as it was written most recently.
+  const orderOf = (w: WorkoutV4) => `${w.date} ${w.startTime}`;
+  for (const w of [...old].sort((a, b) => (orderOf(a) < orderOf(b) ? -1 : 1))) {
+    const name = normalizeName(w.location ?? '');
+    if (!name) continue;
+    const id = byName.get(nameKey(name))?.id ?? crypto.randomUUID();
+    byName.set(nameKey(name), { id, name });
+  }
+  return {
+    workouts: old.map(({ location, ...w }) => {
+      const found = byName.get(nameKey(location ?? ''));
+      return found ? { ...w, locationId: found.id } : w;
+    }),
+    locations: [...byName.values()],
+  };
 }
 
 /** What a version 3 HIIT exercise's sets record: distances only if none has a time. */

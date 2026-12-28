@@ -1,7 +1,8 @@
 import { rebuildNames } from '../db/names';
-import type { Db } from '../db/schema';
-import type { Exercise, Workout } from '../model/types';
+import { withLocationIds, type Db, type WorkoutV4 } from '../db/schema';
+import type { Exercise, Location, Workout } from '../model/types';
 import { isValidDate, isValidTime } from '../model/time';
+import { nameKey } from '../model/validate';
 import { parseSettings, type Settings } from '../state/settings';
 
 /**
@@ -9,16 +10,22 @@ import { parseSettings, type Settings } from '../state/settings';
  * and make parseBackup convert older backups as the schema's upgrade does (a test fails
  * until it's raised), so that old backups can always be restored.
  */
-export const BACKUP_DATA_VERSION = 4;
+export const BACKUP_DATA_VERSION = 5;
 
 /** Everything worth keeping. The name cache isn't: it's rebuilt from the workouts. */
 export interface BackupContents {
   workouts: Workout[];
+  locations: Location[];
   settings: Settings;
 }
 
 export async function readContents(db: Db, settings: Settings): Promise<BackupContents> {
-  return { workouts: await db.getAll('workouts'), settings };
+  const tx = db.transaction(['workouts', 'locations']);
+  const [workouts, locations] = await Promise.all([
+    tx.objectStore('workouts').getAll(),
+    tx.objectStore('locations').getAll(),
+  ]);
+  return { workouts, locations, settings };
 }
 
 /** The backup file: the contents, with what's needed to recognise and read them later. */
@@ -71,7 +78,8 @@ function isExercise(e: Rec): e is Rec & Exercise {
   );
 }
 
-function isWorkout(w: unknown): w is Workout {
+/** A workout in the current form, or version 4's (with the location's name). */
+function isWorkout(w: unknown): w is Workout & WorkoutV4 {
   return (
     isRecord(w) &&
     isString(w.id) &&
@@ -83,6 +91,7 @@ function isWorkout(w: unknown): w is Workout {
     isOptional(w.endTime, isString) &&
     isOptional(w.endedAt, isNumber) &&
     isOptional(w.location, isString) &&
+    isOptional(w.locationId, isString) &&
     isNumber(w.updatedAt) &&
     isListOf(w.exercises, isExercise)
   );
@@ -106,7 +115,13 @@ export function parseBackup(text: string): BackupContents {
   if (!Array.isArray(workouts) || !workouts.every(isWorkout)) {
     throw new Error('That backup is damaged, so nothing was restored.');
   }
-  return { workouts, settings: parseSettings(JSON.stringify(file.settings ?? null)) };
+  const settings = parseSettings(JSON.stringify(file.settings ?? null));
+  if (file.dataVersion < 5) return { ...withLocationIds(workouts), settings };
+  const { locations } = file;
+  if (!isListOf(locations, (l) => isString(l.id) && isString(l.name))) {
+    throw new Error('That backup is damaged, so nothing was restored.');
+  }
+  return { workouts, locations: locations as Location[], settings };
 }
 
 /**
@@ -114,14 +129,31 @@ export function parseBackup(text: string): BackupContents {
  * recently in the backup than here. Never deletes a workout or replaces a newer one, so
  * restoring the wrong backup loses nothing. Resolves to how many were added or updated.
  */
-export async function restoreWorkouts(db: Db, workouts: readonly Workout[]): Promise<number> {
-  const tx = db.transaction('workouts', 'readwrite');
+export async function restoreWorkouts(
+  db: Db,
+  { workouts, locations }: Pick<BackupContents, 'workouts' | 'locations'>,
+): Promise<number> {
+  const tx = db.transaction(['workouts', 'locations'], 'readwrite');
+  const store = tx.objectStore('workouts');
+  const places = tx.objectStore('locations');
+  // A location that's here under another id (another device's) is the same place.
+  const here = await places.getAll();
+  const target = new Map<string, Location>();
+  for (const l of locations) {
+    const same =
+      here.find((x) => x.id === l.id) ?? here.find((x) => nameKey(x.name) === nameKey(l.name));
+    target.set(l.id, same ?? l);
+  }
   let restored = 0;
   for (const w of workouts) {
-    const here = await tx.store.get(w.id);
-    if (here && here.updatedAt >= w.updatedAt) continue;
-    await tx.store.put(w);
+    const current = await store.get(w.id);
+    if (current && current.updatedAt >= w.updatedAt) continue;
+    const location = target.get(w.locationId ?? '');
+    if (location) await places.put(location);
+    await store.put(location ? { ...w, locationId: location.id } : w);
     restored++;
+    const left = current?.locationId;
+    if (left && (await store.index('locationId').count(left)) === 0) await places.delete(left);
   }
   await tx.done;
   if (restored > 0) await rebuildNames(db);

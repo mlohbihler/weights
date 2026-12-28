@@ -14,7 +14,7 @@ import {
   listWorkoutsPage,
   saveWorkout,
 } from '../../src/db/workouts';
-import type { Exercise, WeightExercise, WorkoutData } from '../../src/model/types';
+import type { Exercise, Location, WeightExercise, WorkoutData } from '../../src/model/types';
 
 const chest: WeightExercise = {
   id: 'e1',
@@ -251,14 +251,62 @@ describe('findMaxWeight', () => {
   });
 });
 
-describe('listLocations', () => {
-  it('lists each location once, most recent first', async () => {
-    await saveWorkout(db, { ...workout('a', '2026-11-01', '18:00', [chest]), location: 'Gym' });
-    await saveWorkout(db, { ...workout('b', '2026-11-03', '18:00', [chest]), location: 'Home' });
-    await saveWorkout(db, workout('c', '2026-11-04', '18:00', [chest]));
-    await saveWorkout(db, { ...workout('d', '2026-11-05', '18:00', [chest]), location: 'gym' });
-    expect(await listLocations(db)).toEqual(['gym', 'Home']);
-    expect(await listLocations(db, 1)).toEqual(['gym']);
+const gym = { id: 'gym', name: 'Gym' };
+const home = { id: 'home', name: 'Home' };
+/** Saves a workout at a location. */
+const saveAt = (l: Location | undefined, w: WorkoutData, now?: number) =>
+  saveWorkout(db, l ? { ...w, locationId: l.id } : w, now, l);
+
+describe('locations', () => {
+  it('are stored with their first workout and listed most recent first', async () => {
+    await saveAt(gym, workout('a', '2026-11-01', '18:00', [chest]));
+    await saveAt(home, workout('b', '2026-11-03', '18:00', [chest]));
+    await saveAt(undefined, workout('c', '2026-11-04', '18:00', [chest]));
+    expect(await listLocations(db)).toEqual([home, gym]);
+    await saveAt(gym, workout('d', '2026-11-05', '18:00', [chest]));
+    expect(await listLocations(db)).toEqual([gym, home]);
+  });
+
+  it('go when no workout uses them any more', async () => {
+    await saveAt(gym, workout('a', '2026-11-01', '18:00', [chest]));
+    await saveAt(gym, workout('b', '2026-11-02', '18:00', [chest]));
+    await saveAt(home, workout('a', '2026-11-01', '18:00', [chest])); // moved
+    expect(await listLocations(db)).toEqual([gym, home]);
+    await deleteWorkout(db, 'b');
+    expect(await listLocations(db)).toEqual([home]);
+  });
+
+  it('have exercises of their own', async () => {
+    const pounds: WeightExercise = {
+      ...chest,
+      unit: 'lb',
+      sets: [{ startedAt: 1, endedAt: 2, segments: [{ reps: 5, weight: 300 }] }],
+    };
+    await saveAt(gym, workout('a', '2026-11-01', '18:00', [chest, step]), 1);
+    await saveAt(home, workout('b', '2026-11-02', '18:00', [pounds]), 2);
+    const names = async (at?: string) => (await listNames(db, at)).map((n) => n.name);
+    expect(await names('gym')).toEqual(['Step machine', 'Chest press']);
+    expect(await names('home')).toEqual(['Chest press']);
+    expect(await names()).toEqual([]);
+    expect(await getName(db, 'chest press', 'gym')).toMatchObject({ unit: 'kg', useCount: 1 });
+    expect(await getName(db, 'chest press', 'home')).toMatchObject({ unit: 'lb', useCount: 1 });
+
+    const now: [string, string, string] = ['2026-11-27', '18:00', 'current'];
+    expect(await findMaxWeight(db, 'Chest press', 'gym')).toEqual({ weight: 120, unit: 'kg' });
+    expect(await findLastUse(db, 'Chest press', now, 'gym')).toMatchObject({ unit: 'kg' });
+    expect(await findLastUse(db, 'Chest press', now, 'home')).toMatchObject({ unit: 'lb' });
+    expect(await findLastUse(db, 'Chest press', now)).toBeUndefined();
+    expect((await findPreviousWorkout(db, now, 'gym'))?.id).toBe('a');
+    expect(await findPreviousWorkout(db, now)).toBeUndefined();
+  });
+
+  it("take a workout's exercises along when it moves", async () => {
+    await saveAt(gym, workout('a', '2026-11-01', '18:00', [chest]), 1);
+    await saveAt(gym, workout('b', '2026-11-02', '18:00', [chest, step]), 2);
+    await saveAt(home, workout('b', '2026-11-02', '18:00', [chest, step]), 3);
+    expect(await getName(db, 'chest press', 'gym')).toMatchObject({ useCount: 1 });
+    expect(await getName(db, 'step machine', 'gym')).toBeUndefined();
+    expect(await getName(db, 'step machine', 'home')).toMatchObject({ useCount: 1 });
   });
 });
 
@@ -363,17 +411,17 @@ describe('version 2 update', () => {
     v1.close();
 
     const updated = await openWeightsDb(name);
-    expect(await updated.get('workouts', 'a')).toMatchObject({
-      location: FIRST_LOCATION,
-      updatedAt: 5,
-    });
-    expect((await updated.get('workouts', 'b'))?.location).toBe('Home');
+    const placeOf = async (id: string) =>
+      updated.get('locations', (await updated.get('workouts', id))?.locationId ?? '');
+    expect((await updated.get('workouts', 'a'))?.updatedAt).toBe(5);
+    expect((await placeOf('a'))?.name).toBe(FIRST_LOCATION);
+    expect((await placeOf('b'))?.name).toBe('Home');
     updated.close();
     // Only once: a workout left without one later stays that way.
     const again = await openWeightsDb(name);
     await again.put('workouts', { ...workout('c', '2026-11-03', '18:00', [chest]), updatedAt: 7 });
     again.close();
-    expect((await (await openWeightsDb(name)).get('workouts', 'c'))?.location).toBeUndefined();
+    expect((await (await openWeightsDb(name)).get('workouts', 'c'))?.locationId).toBeUndefined();
   });
 
   it('a new database starts empty', async () => {
@@ -417,7 +465,8 @@ describe('version 3 and 4 updates', () => {
 
     const updated = await openWeightsDb(name);
     const w = await updated.get('workouts', 'a');
-    expect(w?.location).toBe('Home');
+    const at = w?.locationId ?? '';
+    expect(await updated.get('locations', at)).toEqual({ id: at, name: 'Home' });
     expect(w?.exercises).toEqual([
       chest,
       {
@@ -435,7 +484,8 @@ describe('version 3 and 4 updates', () => {
         sets: [{ startedAt: 1, endedAt: 2, distance: 30, level: 8 }],
       },
     ]);
-    expect(await updated.get('exerciseNames', 'rower')).toEqual({
+    expect(await updated.get('exerciseNames', [at, 'rower'])).toEqual({
+      locationId: at,
       key: 'rower',
       name: 'Rower',
       type: 'hiit',
@@ -488,7 +538,52 @@ describe('version 3 and 4 updates', () => {
       measure: 'time',
     });
     expect((await updated.get('workouts', 'new'))?.updatedAt).toBe(5);
-    expect(await updated.get('exerciseNames', 'rower')).toEqual({ ...cached, measure: 'distance' });
+    expect(await updated.get('exerciseNames', ['', 'rower'])).toMatchObject({ useCount: 2 });
+    updated.close();
+  });
+});
+
+describe('version 5 update', () => {
+  it('turns location names into locations with ids, and gives them their exercises', async () => {
+    const name = `test-${crypto.randomUUID()}`;
+    const v4 = await openDB(name, 4, {
+      upgrade(old) {
+        const workouts = old.createObjectStore('workouts', { keyPath: 'id' });
+        workouts.createIndex('order', ['date', 'startTime', 'id']);
+        old
+          .createObjectStore('exerciseNames', { keyPath: 'key' })
+          .createIndex('lastUsed', 'lastUsed');
+      },
+    });
+    const put = (id: string, date: string, exercises: Exercise[], location?: string) =>
+      v4.put('workouts', {
+        ...workout(id, date, '18:00', exercises),
+        endTime: '19:00',
+        updatedAt: 5,
+        ...(location ? { location } : {}),
+      });
+    await put('new', '2026-11-08', [chest], 'Centennial CC');
+    await put('old', '2026-11-01', [step], 'centennial  cc');
+    await put('home', '2026-11-05', [chest], 'Home');
+    await put('none', '2026-11-09', [step]);
+    v4.close();
+
+    const updated = await openWeightsDb(name);
+    const found = await updated.getAll('locations');
+    expect(found.map((l) => l.name).sort()).toEqual(['Centennial CC', 'Home']);
+    const idOf = (n: string) => found.find((l) => l.name === n)?.id ?? '';
+    expect(await updated.get('workouts', 'new')).toEqual({
+      ...workout('new', '2026-11-08', '18:00', [chest]),
+      endTime: '19:00',
+      updatedAt: 5,
+      locationId: idOf('Centennial CC'),
+    });
+    expect((await updated.get('workouts', 'old'))?.locationId).toBe(idOf('Centennial CC'));
+    expect(await updated.get('workouts', 'none')).not.toHaveProperty('locationId');
+    const names = async (id: string) => (await listNames(updated, id)).map((n) => n.name).sort();
+    expect(await names(idOf('Centennial CC'))).toEqual(['Chest press', 'Step machine']);
+    expect(await names(idOf('Home'))).toEqual(['Chest press']);
+    expect(await names('')).toEqual(['Step machine']);
     updated.close();
   });
 });

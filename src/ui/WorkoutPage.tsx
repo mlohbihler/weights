@@ -11,12 +11,12 @@ import { dismissToast, showToast } from './toastStore';
 
 /**
  * A new workout, at the location used last (the most recent workout that has one) and
- * starting with the last workout's exercises (see copyExercisesFrom).
+ * starting with the exercises of the last workout there (see copyExercisesFrom).
  */
 async function newDraft(db: Db): Promise<WorkoutDraft> {
   const draft = newWorkoutDraft(new Date());
   try {
-    const [location] = await listLocations(db, 1);
+    const [location] = await listLocations(db);
     if (location) draft.location = location;
   } catch (e) {
     console.error('Could not read the last location', e);
@@ -24,7 +24,7 @@ async function newDraft(db: Db): Promise<WorkoutDraft> {
   try {
     return copyExercisesFrom(
       draft,
-      await findPreviousWorkout(db, [draft.date, draft.startTime, draft.id]),
+      await findPreviousWorkout(db, [draft.date, draft.startTime, draft.id], draft.location?.id),
     );
   } catch (e) {
     // Starting empty is better than not starting.
@@ -93,7 +93,9 @@ export function WorkoutPage({ id }: { id?: string }) {
           else navigate('/', { replace: true });
           return;
         }
-        created = createEditor(db, toDraft(w), { existing: true });
+        const location = w.locationId ? await db.get('locations', w.locationId) : undefined;
+        if (!stillWanted()) return;
+        created = createEditor(db, toDraft(w, location), { existing: true });
       }
       const previous = current.current;
       current.current = created;

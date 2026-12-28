@@ -2,13 +2,12 @@ import { backUpSoon } from '../backup/backup';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { getDb } from '../db/instance';
 import { listNames } from '../db/names';
-import { deleteWorkout, listLocations } from '../db/workouts';
+import { deleteWorkout } from '../db/workouts';
 import { newWeightExercise, type WorkoutDraft } from '../model/draft';
 import { canResume, endWorkout, resumeRemainingMs, resumeWorkout } from '../model/endWindow';
 import { addExercise, finishOpenSets, isUntouchedCopy, removeCopies } from '../model/edit';
 import { formatDay, formatTimeRange } from '../model/format';
 import { isValidDate, isValidTime } from '../model/time';
-import { normalizeName } from '../model/validate';
 import type { ExerciseName } from '../model/types';
 import type { Editor as EditorStore, SaveStatus } from '../state/editor';
 import { settings } from '../state/settings';
@@ -16,6 +15,7 @@ import { navigate } from '../router';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ExerciseItem } from './ExerciseItem';
 import { Icon } from './Icon';
+import { LocationField } from './LocationField';
 import { Menu } from './Menu';
 import { PageHeader } from './PageHeader';
 import { showToast } from './toastStore';
@@ -34,18 +34,17 @@ export function Editor({ editor }: { editor: EditorStore }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
+  // The exercises known at this workout's location.
+  const locationId = d.location?.id ?? '';
   const reloadNames = useCallback(() => {
-    void getDb().then(listNames).then(setNames);
-  }, []);
-  useEffect(reloadNames, [reloadNames]);
-  const [locations, setLocations] = useState<string[]>([]);
-  useEffect(() => {
     void getDb()
-      .then((db) => listLocations(db))
-      .then(setLocations)
-      .catch((e: unknown) => console.error('Could not read locations', e));
-  }, []);
-
+      .then((db) => listNames(db, locationId))
+      .then((found) => {
+        // Unless the location changed meanwhile.
+        if ((editor.draft.value.location?.id ?? '') === locationId) setNames(found);
+      });
+  }, [editor, locationId]);
+  useEffect(reloadNames, [reloadNames]);
   async function confirmDelete() {
     setConfirming(false);
     await editor.dispose({ save: false });
@@ -149,36 +148,16 @@ export function Editor({ editor }: { editor: EditorStore }) {
         </label>
       </div>
 
-      <label class="location">
-        <span>Location</span>
-        <input
-          type="text"
-          value={d.location ?? ''}
-          placeholder="e.g. Home or a gym"
-          autocapitalize="words"
-          autocomplete="off"
-          enterKeyHint="done"
-          list="workout-locations"
-          onInput={(e) => {
-            const location = e.currentTarget.value;
-            editor.update((x) => ({ ...x, location }));
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur();
-          }}
-        />
-        <datalist id="workout-locations">
-          {locations.map((l) => (
-            <option key={l} value={l} />
-          ))}
-        </datalist>
-      </label>
+      <LocationField editor={editor} />
 
       {!editor.persisted.value &&
         d.copiedFrom !== undefined &&
         d.exercises.some(isUntouchedCopy) && (
           <div class="copied-note">
-            <p class="hint">Exercises from your last workout ({formatDay(d.copiedFrom)}).</p>
+            <p class="hint">
+              Exercises from your last workout{d.location && ` at ${d.location.name}`} (
+              {formatDay(d.copiedFrom)}).
+            </p>
             <button
               type="button"
               class="link small"
@@ -244,8 +223,7 @@ function WorkoutEnd({ editor }: { editor: EditorStore }) {
   const d = editor.draft.value;
   const [now, setNow] = useState(Date.now());
   const resumable = canResume(d, now);
-  /** Where it was done, as it will be saved. */
-  const place = normalizeName(d.location ?? '');
+  const place = d.location?.name;
 
   // Re-render while Resume is available, so the countdown updates and it disappears on time.
   useEffect(() => {

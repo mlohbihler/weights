@@ -1,4 +1,4 @@
-import type { CardioMetric, Exercise, HiitMeasure, Unit, WorkoutData } from './types';
+import type { CardioMetric, Exercise, HiitMeasure, Location, Unit, WorkoutData } from './types';
 import { localDate, localTime } from './time';
 import { nameKey } from './validate';
 
@@ -102,8 +102,8 @@ export interface WorkoutDraft {
   /** '' while in progress. */
   endTime: string;
   endedAt?: number;
-  /** As typed; saved trimmed, and left out when empty. */
-  location?: string;
+  /** Where it's done. A new one is stored when the workout is saved. */
+  location?: Location;
   exercises: ExerciseDraft[];
   /** Date of the workout the exercises were copied from (see copyExercisesFrom). Not saved. */
   copiedFrom?: string;
@@ -122,7 +122,7 @@ export function newWorkoutDraft(now: Date): WorkoutDraft {
 }
 
 /**
- * Starts a new workout with the exercises of the one before it, in the order they were
+ * Starts a new workout with the exercises of the last one at its location, in the order they were
  * started (see inStartedOrder), on the assumption that the workout will be the same:
  * names, types and units, but no sets. Each name is copied once. The
  * copies are marked `planned`, and closed to one line until they're opened. Their type and unit aren't marked as chosen, so renaming a

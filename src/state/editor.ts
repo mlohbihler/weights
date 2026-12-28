@@ -112,7 +112,7 @@ export function createEditor(db: Db, initial: WorkoutDraft, opts: EditorOptions)
     }
     status.value = 'saving';
     try {
-      await saveWorkout(db, data);
+      await saveWorkout(db, data, Date.now(), draft.value.location);
       lastSaved = data;
       const first = !persisted.value;
       persisted.value = true;

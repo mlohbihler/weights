@@ -73,6 +73,13 @@ export interface HiitExercise {
 
 export type Exercise = WeightExercise | CardioExercise | HiitExercise;
 
+/** A place workouts are done. Exercises belong to it: see ExerciseName. */
+export interface Location {
+  id: string;
+  /** Display form, e.g. "Home" or a gym's name. Unique, ignoring case and extra spaces. */
+  name: string;
+}
+
 /** A workout as produced from a draft, before the database stamps it. */
 export interface WorkoutData {
   id: string;
@@ -84,8 +91,8 @@ export interface WorkoutData {
   endTime?: string;
   /** Epoch ms when End was pressed; drives the Resume window. Only present with endTime. */
   endedAt?: number;
-  /** Where it was done, e.g. "Home" or a gym's name; absent when not given. */
-  location?: string;
+  /** Where it was done (a Location's id); absent when not given. */
+  locationId?: string;
   exercises: Exercise[];
 }
 
@@ -94,6 +101,8 @@ export interface Workout extends WorkoutData {
 }
 
 interface NameStats {
+  /** The location it belongs to; '' for workouts with no location. */
+  locationId: string;
   /** Normalised lookup key (see nameKey). */
   key: string;
   /** Display form, as last entered. */
@@ -104,7 +113,10 @@ interface NameStats {
   useCount: number;
 }
 
-/** Entry in the exercise-name cache that feeds the combo box. */
+/**
+ * An exercise of a location: its entry in the cache that feeds the combo box. The same name
+ * at two locations is two exercises, each with its own type, unit and past weights.
+ */
 export type ExerciseName = NameStats &
   (
     | { type: 'weights'; unit: Unit }

@@ -17,6 +17,7 @@ import { parseAmount, parseDuration, parseHiitEffort, parseReps } from './parse'
 import type { ExerciseType, HiitMeasure, Unit } from './types';
 import { nameKey } from './validate';
 import {
+  copyExercisesFrom,
   newCardioExercise,
   newHiitExercise,
   newInterval,
@@ -351,6 +352,26 @@ export function removeCopies(d: WorkoutDraft): Removal {
       }
       return exercises === c.exercises ? c : { ...c, exercises };
     },
+  };
+}
+
+/**
+ * Moves a new workout to another location's exercises: untouched copies give way to copies
+ * from `previous`, the last workout there (none if there isn't one). Anything entered or
+ * added by hand stays, first, and isn't copied again.
+ */
+export function replaceCopies(
+  d: WorkoutDraft,
+  previous: Parameters<typeof copyExercisesFrom>[1],
+): WorkoutDraft {
+  const kept = d.exercises.filter((e) => !isUntouchedCopy(e));
+  const names = new Set(kept.map((e) => nameKey(e.name)));
+  const empty: WorkoutDraft = { ...d, exercises: [] };
+  delete empty.copiedFrom;
+  const copied = copyExercisesFrom(empty, previous);
+  return {
+    ...copied,
+    exercises: [...kept, ...copied.exercises.filter((e) => !names.has(nameKey(e.name)))],
   };
 }
 

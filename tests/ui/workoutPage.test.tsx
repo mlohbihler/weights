@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDb } from '../../src/db/instance';
 import { countWorkouts, getWorkout, saveWorkout } from '../../src/db/workouts';
-import type { WorkoutData } from '../../src/model/types';
+import type { Exercise, WorkoutData } from '../../src/model/types';
 import { navigate, route } from '../../src/router';
 import { activeEditorCount } from '../../src/state/editor';
 import { Toast } from '../../src/ui/Toast';
@@ -30,6 +30,7 @@ beforeEach(async () => {
   const db = await getDb();
   await db.clear('workouts');
   await db.clear('exerciseNames');
+  await db.clear('locations');
   navigate('/', { replace: true });
 });
 afterEach(() => dismissToast());
@@ -141,13 +142,76 @@ describe('a new workout', () => {
   /** Longer than the autosave delay, so a save would have happened. */
   const pastAutosave = () => new Promise((r) => setTimeout(r, 400));
 
-  it('starts at the location used last, even if the last workout had none', async () => {
+  const locationField = () => screen.getByLabelText<HTMLSelectElement>('Location');
+  const centennial = { id: 'cc', name: 'Centennial CC' };
+  const home = { id: 'home', name: 'Home' };
+  /** Centennial CC with Row (newest), Home with Squat and Curl, and `last` with no location. */
+  async function openWithPlaces() {
     const db = await getDb();
-    await saveWorkout(db, { ...last, id: 'older', date: '2026-11-20', location: 'Centennial CC' });
-    await openNew(); // the last workout has no location
-    expect(screen.getByLabelText<HTMLInputElement>('Location').value).toBe('Centennial CC');
+    const row: Exercise = { id: 'r', name: 'Row', type: 'weights', unit: 'kg', sets: [] };
+    await saveWorkout(db, last);
+    await saveWorkout(
+      db,
+      {
+        ...last,
+        id: 'h',
+        date: '2026-11-10',
+        locationId: 'home',
+        exercises: last.exercises.filter((e) => e.name !== 'Bike'),
+      },
+      1,
+      home,
+    );
+    await saveWorkout(
+      db,
+      { ...last, id: 'c', date: '2026-11-20', locationId: 'cc', exercises: [row] },
+      1,
+      centennial,
+    );
+    navigate('/workout/new', { replace: true });
+    render(<Routed />);
+    await screen.findByText('Exercises from your last workout at Centennial CC (Fri, Nov 20).');
+    await within(locationField()).findByRole('option', { name: 'Home' });
+  }
+
+  it('starts at the location used last, with the exercises of the last workout there', async () => {
+    await openWithPlaces(); // the very last workout has no location
+    expect(locationField().selectedOptions[0]?.textContent).toBe('Centennial CC');
+    expect(exerciseNames()).toEqual(['Row']);
     await pastAutosave();
-    expect(await countWorkouts(db)).toBe(2); // a location alone doesn't save it
+    expect(await countWorkouts(await getDb())).toBe(3); // a location alone doesn't save it
+  });
+
+  it("picking another location brings that one's exercises instead", async () => {
+    await openWithPlaces();
+    await userEvent.selectOptions(locationField(), 'Home');
+    await waitFor(() => expect(exerciseNames()).toEqual(['Squat', 'Curl']));
+    expect(
+      screen.getByText('Exercises from your last workout at Home (Tue, Nov 10).'),
+    ).toBeTruthy();
+    await userEvent.selectOptions(locationField(), 'None');
+    await waitFor(() => expect(exerciseNames()).toEqual(['Squat', 'Bike', 'Curl']));
+
+    // A place never used has none.
+    await userEvent.selectOptions(locationField(), 'New location…');
+    await userEvent.type(screen.getByPlaceholderText('e.g. Home or a gym'), 'Hotel{Enter}');
+    await waitFor(() => expect(exerciseNames()).toEqual([]));
+    await pastAutosave();
+    expect(await countWorkouts(await getDb())).toBe(3);
+    expect(await (await getDb()).count('locations')).toBe(2);
+  });
+
+  it('keeps an exercise that was started when the location changes', async () => {
+    await openWithPlaces();
+    await userEvent.selectOptions(locationField(), 'Home');
+    await waitFor(() => expect(exerciseNames()).toEqual(['Squat', 'Curl']));
+    await openCard('Curl');
+    await userEvent.click(within(card('Curl')).getByRole('button', { name: 'Start set 1' }));
+    await within(card('Curl')).findByLabelText('Set 1 reps');
+    await userEvent.selectOptions(locationField(), 'None');
+    await waitFor(() => expect(exerciseNames()).toEqual(['Curl', 'Squat', 'Bike']));
+    await userEvent.selectOptions(locationField(), 'Centennial CC');
+    await waitFor(() => expect(exerciseNames()).toEqual(['Curl', 'Row']));
   });
 
   async function openNew() {

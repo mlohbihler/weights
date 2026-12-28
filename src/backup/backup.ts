@@ -160,7 +160,7 @@ export async function restoreBackup(key: string): Promise<number> {
   const config = backupConfig.value;
   if (!config) return 0;
   const contents = parseBackup(await getObject(config, key));
-  const restored = await restoreWorkouts(await getDb(), contents.workouts);
+  const restored = await restoreWorkouts(await getDb(), contents);
   if (localStorage.getItem(SETTINGS_KEY) === null) updateSettings(contents.settings);
   return restored;
 }

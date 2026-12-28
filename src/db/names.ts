@@ -1,6 +1,6 @@
 import type { IDBPObjectStore, StoreNames } from 'idb';
 import { nameKey } from '../model/validate';
-import type { Exercise, ExerciseName } from '../model/types';
+import type { Exercise, ExerciseName, Workout, WorkoutData } from '../model/types';
 import type { Db, WeightsDB } from './schema';
 
 type NameStore = IDBPObjectStore<
@@ -15,66 +15,91 @@ function namesIn(exercises: Exercise[]): Map<string, Exercise> {
   return new Map(exercises.map((e) => [nameKey(e.name), e]));
 }
 
-function toEntry(key: string, e: Exercise, useCount: number, lastUsed: number): ExerciseName {
-  const base = { key, name: e.name, useCount, lastUsed };
+function toEntry(
+  locationId: string,
+  key: string,
+  e: Exercise,
+  useCount: number,
+  lastUsed: number,
+): ExerciseName {
+  const base = { locationId, key, name: e.name, useCount, lastUsed };
   if (e.type === 'weights') return { ...base, type: 'weights', unit: e.unit };
   if (e.type === 'hiit') return { ...base, type: 'hiit', measure: e.measure };
   return { ...base, type: 'cardio', metric: e.metric };
 }
 
+/** A workout's exercises and the location they belong to ('' for none). */
+export type LocatedExercises = Pick<WorkoutData, 'exercises' | 'locationId'>;
+
 /**
- * Updates the name cache for one workout changing from `before` to `after` exercises.
- * Must run inside the same transaction as the workout write.
+ * Updates the name cache for one workout changing from `before` to `after` (undefined:
+ * didn't exist, or deleted). Must run inside the same transaction as the workout write.
  * - Names in `after` get their display form, type and unit refreshed and lastUsed = now.
  * - useCount counts workouts, so it only changes when a name enters or leaves this workout.
  * - A name whose count drops to zero is removed.
+ * - Moving the workout to another location moves its exercises: they leave the old one.
  */
 export async function applyNameChanges(
   store: NameStore,
-  before: Exercise[],
-  after: Exercise[],
+  before: LocatedExercises | undefined,
+  after: LocatedExercises | undefined,
   now: number,
 ): Promise<void> {
-  const prev = namesIn(before);
-  const next = namesIn(after);
+  const from = before?.locationId ?? '';
+  const to = after?.locationId ?? '';
+  if (before && after && from !== to) {
+    await applyNameChanges(store, before, undefined, now);
+    await applyNameChanges(store, undefined, after, now);
+    return;
+  }
+  const locationId = after ? to : from;
+  const prev = namesIn(before?.exercises ?? []);
+  const next = namesIn(after?.exercises ?? []);
   for (const [key, exercise] of next) {
-    const existing = await store.get(key);
+    const existing = await store.get([locationId, key]);
     const useCount = (existing?.useCount ?? 0) + (prev.has(key) && existing ? 0 : 1);
-    await store.put(toEntry(key, exercise, useCount, now));
+    await store.put(toEntry(locationId, key, exercise, useCount, now));
   }
   for (const key of prev.keys()) {
     if (next.has(key)) continue;
-    const existing = await store.get(key);
+    const existing = await store.get([locationId, key]);
     if (!existing) continue;
-    if (existing.useCount <= 1) await store.delete(key);
+    if (existing.useCount <= 1) await store.delete([locationId, key]);
     else await store.put({ ...existing, useCount: existing.useCount - 1 });
   }
 }
 
-/** All known names, most recently used first (for the combo box). */
-export async function listNames(db: Db): Promise<ExerciseName[]> {
-  return (await db.getAllFromIndex('exerciseNames', 'lastUsed')).reverse();
+/** The exercises known at a location ('' for none), most recently used first. */
+export async function listNames(db: Db, locationId = ''): Promise<ExerciseName[]> {
+  const range = IDBKeyRange.bound([locationId, -Infinity], [locationId, Infinity]);
+  return (await db.getAllFromIndex('exerciseNames', 'lastUsed', range)).reverse();
 }
 
-/** The cache entry for a name, matched case- and whitespace-insensitively. */
-export function getName(db: Db, name: string): Promise<ExerciseName | undefined> {
-  return db.get('exerciseNames', nameKey(name));
+/** A location's exercise with this name, matched case- and whitespace-insensitively. */
+export function getName(db: Db, name: string, locationId = ''): Promise<ExerciseName | undefined> {
+  return db.get('exerciseNames', [locationId, nameKey(name)]);
+}
+
+/** The whole name cache for these workouts. */
+export function nameEntries(workouts: readonly Workout[]): ExerciseName[] {
+  const entries = new Map<string, ExerciseName>();
+  for (const w of [...workouts].sort((a, b) => a.updatedAt - b.updatedAt)) {
+    const locationId = w.locationId ?? '';
+    for (const [key, exercise] of namesIn(w.exercises)) {
+      const id = JSON.stringify([locationId, key]);
+      const count = (entries.get(id)?.useCount ?? 0) + 1;
+      entries.set(id, toEntry(locationId, key, exercise, count, w.updatedAt));
+    }
+  }
+  return [...entries.values()];
 }
 
 /** Rebuilds the name cache from scratch from the stored workouts. */
 export async function rebuildNames(db: Db): Promise<void> {
   const tx = db.transaction(['workouts', 'exerciseNames'], 'readwrite');
-  const workouts = await tx.objectStore('workouts').getAll();
-  workouts.sort((a, b) => a.updatedAt - b.updatedAt);
-  const entries = new Map<string, ExerciseName>();
-  for (const w of workouts) {
-    for (const [key, exercise] of namesIn(w.exercises)) {
-      const count = (entries.get(key)?.useCount ?? 0) + 1;
-      entries.set(key, toEntry(key, exercise, count, w.updatedAt));
-    }
-  }
+  const entries = nameEntries(await tx.objectStore('workouts').getAll());
   const store = tx.objectStore('exerciseNames');
   await store.clear();
-  for (const entry of entries.values()) await store.put(entry);
+  for (const entry of entries) await store.put(entry);
   await tx.done;
 }

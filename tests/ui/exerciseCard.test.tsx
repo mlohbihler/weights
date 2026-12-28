@@ -445,7 +445,15 @@ describe('type defaults', () => {
     });
     editor = createEditor(db, loaded, { existing: true });
     const names: ExerciseName[] = [
-      { key: 'rower', name: 'Rower', type: 'cardio', metric: 'level', lastUsed: 1, useCount: 1 },
+      {
+        locationId: '',
+        key: 'rower',
+        name: 'Rower',
+        type: 'cardio',
+        metric: 'level',
+        lastUsed: 1,
+        useCount: 1,
+      },
     ];
     render(<Harness editor={editor} names={names} />);
     await new Promise((r) => setTimeout(r, 600)); // past the type default's delay
@@ -465,7 +473,15 @@ describe('type defaults', () => {
       { existing: false },
     );
     const names: ExerciseName[] = [
-      { key: 'rower', name: 'Rower', type: 'cardio', metric: 'level', lastUsed: 1, useCount: 1 },
+      {
+        locationId: '',
+        key: 'rower',
+        name: 'Rower',
+        type: 'cardio',
+        metric: 'level',
+        lastUsed: 1,
+        useCount: 1,
+      },
     ];
     render(<Harness editor={editor} names={names} />);
     await waitFor(() => expect(editor.draft.value.exercises[0]?.type).toBe('cardio'), {

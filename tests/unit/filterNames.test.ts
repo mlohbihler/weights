@@ -3,6 +3,7 @@ import { filterNames, splitMatch } from '../../src/model/filterNames';
 import type { ExerciseName } from '../../src/model/types';
 
 const n = (name: string): ExerciseName => ({
+  locationId: '',
   key: name.toLowerCase(),
   name,
   type: 'weights',

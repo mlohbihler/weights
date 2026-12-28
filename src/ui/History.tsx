@@ -9,7 +9,7 @@ import {
   groupByMonth,
   summarizeWorkout,
 } from '../model/format';
-import type { Workout } from '../model/types';
+import type { Location, Workout } from '../model/types';
 import { Icon } from './Icon';
 import { PageHeader } from './PageHeader';
 
@@ -20,6 +20,7 @@ type Status = 'loading' | 'idle' | 'done' | 'error';
 
 export function History() {
   const [workouts, setWorkouts] = useState<Workout[]>([]);
+  const [locations, setLocations] = useState<ReadonlyMap<string, Location>>(new Map());
   const [status, setStatus] = useState<Status>('loading');
   const next = useRef<WorkoutOrderKey | undefined>(undefined);
   const busy = useRef(false);
@@ -31,7 +32,11 @@ export function History() {
     setStatus('loading');
     try {
       const db = await getDb();
-      const page = await listWorkoutsPage(db, next.current ? { after: next.current } : {});
+      const [page, places] = await Promise.all([
+        listWorkoutsPage(db, next.current ? { after: next.current } : {}),
+        db.getAll('locations'),
+      ]);
+      setLocations(new Map(places.map((l) => [l.id, l])));
       next.current = page.next;
       setWorkouts((prev) => [...prev, ...page.workouts]);
       setStatus(page.next ? 'idle' : 'done');
@@ -100,7 +105,7 @@ export function History() {
             <ul class="cards">
               {group.workouts.map((w) => (
                 <li key={w.id}>
-                  <WorkoutCard workout={w} />
+                  <WorkoutCard workout={w} location={locations.get(w.locationId ?? '')} />
                 </li>
               ))}
             </ul>
@@ -124,14 +129,20 @@ export function History() {
   );
 }
 
-function WorkoutCard({ workout: w }: { workout: Workout }) {
+function WorkoutCard({
+  workout: w,
+  location,
+}: {
+  workout: Workout;
+  location: Location | undefined;
+}) {
   const summary = summarizeWorkout(w);
   return (
     <a class="card" href={`#/workout/${w.id}`}>
       <div class="card-top">
         <span class="card-day">
           {formatDay(w.date)}
-          {w.location && <span class="card-location"> · {w.location}</span>}
+          {location && <span class="card-location"> · {location.name}</span>}
         </span>
         <span class="card-time">
           {formatTimeRange(w)}

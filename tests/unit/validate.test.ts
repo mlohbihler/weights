@@ -235,11 +235,14 @@ describe('toPersistable with exercises copied from the last workout', () => {
 });
 
 describe('location', () => {
-  it('is saved trimmed, left out when blank, and comes back when loaded', () => {
-    const saved = toPersistable({ ...exampleDraft(), location: '  Home   gym ' });
-    expect(saved?.location).toBe('Home gym');
-    expect(saved && toDraft(saved).location).toBe('Home gym');
-    expect(toPersistable({ ...exampleDraft(), location: '   ' })).not.toHaveProperty('location');
+  it('is saved by id, and comes back when loaded', () => {
+    const home = { id: 'h', name: 'Home' };
+    const saved = toPersistable({ ...exampleDraft(), location: home });
+    expect(saved?.locationId).toBe('h');
+    expect(saved && toDraft(saved, home).location).toEqual(home);
+    // Its record missing: the workout still stays where it is.
+    expect(saved && toDraft(saved).location?.id).toBe('h');
+    expect(toPersistable(exampleDraft())).not.toHaveProperty('locationId');
     expect(toDraft({ ...exampleData(), exercises: [] }).location).toBeUndefined();
   });
 });

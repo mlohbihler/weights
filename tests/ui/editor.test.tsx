@@ -23,6 +23,7 @@ beforeEach(async () => {
   const db = await getDb();
   await db.clear('workouts');
   await db.clear('exerciseNames');
+  await db.clear('locations');
   await saveWorkout(db, workout);
   editor = createEditor(db, toDraft(workout), { existing: true });
 });
@@ -34,21 +35,34 @@ afterEach(async () => {
 const menuButton = () => screen.getByRole('button', { name: 'Workout options' });
 
 describe('location', () => {
-  it('is saved as typed, and suggests the places of earlier workouts', async () => {
+  const field = () => screen.getByLabelText<HTMLSelectElement>('Location');
+  const options = () => [...field().options].map((o) => o.textContent);
+
+  it('can be one used before, a new one, or none', async () => {
     const db = await getDb();
-    await saveWorkout(db, { ...workout, id: 'old', date: '2026-11-20', location: 'Gym' });
+    const gym = { id: 'g', name: 'Gym' };
+    await saveWorkout(db, { ...workout, id: 'old', date: '2026-11-20', locationId: 'g' }, 1, gym);
     render(<Editor editor={editor} />);
-    const field = screen.getByLabelText('Location');
-    await waitFor(() =>
-      expect(
-        [...document.querySelectorAll('#workout-locations option')].map((o) =>
-          o.getAttribute('value'),
-        ),
-      ).toEqual(['Gym']),
-    );
-    await userEvent.type(field, ' Home ');
+    await waitFor(() => expect(options()).toEqual(['None', 'Gym', 'New location…']));
+    await userEvent.selectOptions(field(), 'New location…');
+    await userEvent.type(screen.getByPlaceholderText('e.g. Home or a gym'), ' My  home {Enter}');
+    await waitFor(() => expect(field().selectedOptions[0]?.textContent).toBe('My home'));
     await editor.flush();
-    expect((await db.get('workouts', 'w'))?.location).toBe('Home');
+    const id = (await db.get('workouts', 'w'))?.locationId ?? '';
+    expect(await db.get('locations', id)).toEqual({ id, name: 'My home' });
+    // An exercise already in the workout stays.
+    expect(editor.draft.value.exercises).toHaveLength(1);
+
+    // Typing a known name picks that one; leaving it empty changes nothing.
+    await userEvent.selectOptions(field(), 'New location…');
+    await userEvent.type(screen.getByPlaceholderText('e.g. Home or a gym'), 'gym{Enter}');
+    expect(editor.draft.value.location).toEqual(gym);
+    await userEvent.selectOptions(field(), 'New location…');
+    await userEvent.type(screen.getByPlaceholderText('e.g. Home or a gym'), 'x{Escape}');
+    expect(field().value).toBe('g');
+    await userEvent.selectOptions(field(), 'None');
+    await editor.flush();
+    expect(await db.get('workouts', 'w')).not.toHaveProperty('locationId');
   });
 });
 
@@ -120,7 +134,8 @@ describe('editor', () => {
   });
 
   it('the ended line says where the workout was done', async () => {
-    const draft = toDraft({ ...workout, endTime: '19:00', endedAt: Date.now(), location: 'Home' });
+    const data = { ...workout, endTime: '19:00', endedAt: Date.now(), locationId: 'h' };
+    const draft = toDraft(data, { id: 'h', name: 'Home' });
     const ended = createEditor(await getDb(), draft, { existing: true });
     try {
       const { unmount } = render(<Editor editor={ended} />);

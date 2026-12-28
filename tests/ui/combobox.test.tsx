@@ -8,8 +8,16 @@ import { Combobox } from '../../src/ui/Combobox';
 
 const n = (name: string, type: 'weights' | 'cardio' = 'weights'): ExerciseName =>
   type === 'weights'
-    ? { key: name.toLowerCase(), name, type, unit: 'kg', lastUsed: 0, useCount: 1 }
-    : { key: name.toLowerCase(), name, type, metric: 'level', lastUsed: 0, useCount: 1 };
+    ? { locationId: '', key: name.toLowerCase(), name, type, unit: 'kg', lastUsed: 0, useCount: 1 }
+    : {
+        locationId: '',
+        key: name.toLowerCase(),
+        name,
+        type,
+        metric: 'level',
+        lastUsed: 0,
+        useCount: 1,
+      };
 
 // Most recent first.
 const names = [n('Step machine', 'cardio'), n('Chest press'), n('Leg press'), n('Squat')];

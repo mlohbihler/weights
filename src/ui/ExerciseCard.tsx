@@ -74,7 +74,9 @@ export function ExerciseCard({
   onPickName,
   onCommitName,
 }: Props) {
-  const { id: workoutId, date, startTime } = editor.draft.value;
+  const { id: workoutId, date, startTime, location } = editor.draft.value;
+  /** Past weights are the location's own: another gym's machine isn't comparable. */
+  const locationId = location?.id ?? '';
   /**
    * The last-use lookup for the current name and workout position, keyed so a stale
    * result (from before the name, date or start time changed) is never used.
@@ -88,10 +90,10 @@ export function ExerciseCard({
   const [reopened, setReopened] = useState<ReadonlySet<string>>(new Set());
   const key = nameKey(ex.name);
   const unstarted = ex.sets.length === 0;
-  const lookupKey = `${key}|${date}|${startTime}|${workoutId}`;
+  const lookupKey = `${key}|${locationId}|${date}|${startTime}|${workoutId}`;
 
   /**
-   * How this exercise was done last time, cached per name and workout position. Reads the
+   * How this exercise was done last time, cached per name, location and workout position. Reads the
    * live draft rather than this render's props, so a Start set tapped right after a name
    * is picked (before a re-render) still looks up the new name.
    */
@@ -100,10 +102,11 @@ export function ExerciseCard({
     const current = d.exercises.find((x) => x.id === ex.id);
     const name = current ? nameKey(current.name) : '';
     if (!name) return Promise.resolve(undefined);
-    const cacheKey = `${name}|${d.date}|${d.startTime}|${d.id}`;
+    const at = d.location?.id ?? '';
+    const cacheKey = `${name}|${at}|${d.date}|${d.startTime}|${d.id}`;
     if (lookup.current?.key !== cacheKey) {
       const result = getDb()
-        .then((db) => findLastUse(db, name, [d.date, d.startTime, d.id]))
+        .then((db) => findLastUse(db, name, [d.date, d.startTime, d.id], at))
         .catch((e: unknown) => {
           console.error('Last-use lookup failed', e);
           return undefined;
@@ -119,10 +122,11 @@ export function ExerciseCard({
     const current = d.exercises.find((x) => x.id === ex.id);
     const name = current ? nameKey(current.name) : '';
     if (!name) return Promise.resolve(undefined);
-    const cacheKey = `${name}|${d.date}|${d.startTime}|${d.id}`;
+    const at = d.location?.id ?? '';
+    const cacheKey = `${name}|${at}|${d.date}|${d.startTime}|${d.id}`;
     if (levelLookup.current?.key !== cacheKey) {
       const result = getDb()
-        .then((db) => findLastLevel(db, name, [d.date, d.startTime, d.id]))
+        .then((db) => findLastLevel(db, name, [d.date, d.startTime, d.id], at))
         .catch((e: unknown) => {
           console.error('Last-level lookup failed', e);
           return undefined;
@@ -168,7 +172,7 @@ export function ExerciseCard({
       const found =
         ex.type === 'hiit'
           ? lastLevel().then((level) => ({ lastLevel: level }))
-          : Promise.all([getDb().then((db) => findMaxWeight(db, key)), lastUse()]).then(
+          : Promise.all([getDb().then((db) => findMaxWeight(db, key, locationId)), lastUse()]).then(
               ([max, last]) => ({ max, last }),
             );
       found

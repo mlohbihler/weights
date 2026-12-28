@@ -11,7 +11,15 @@ import { newId } from './draft';
 import { isUntouchedCopy } from './edit';
 import { formatDuration, parseAmount, parseDuration, parseHiitEffort, parseReps } from './parse';
 import { isValidDate, isValidTime } from './time';
-import type { Exercise, HiitSet, Interval, Segment, WeightSet, WorkoutData } from './types';
+import type {
+  Exercise,
+  HiitSet,
+  Interval,
+  Location,
+  Segment,
+  WeightSet,
+  WorkoutData,
+} from './types';
 
 /** Trims and collapses inner whitespace: "  Chest   press " → "Chest press". */
 export function normalizeName(name: string): string {
@@ -87,8 +95,7 @@ export function toPersistable(
   const exercises = d.exercises.map(persistExercise).filter(notNull);
   if (!allowEmpty && !d.exercises.some(startsWorkout)) return null;
   const w: WorkoutData = { id: d.id, date: d.date, startTime: d.startTime, exercises };
-  const location = normalizeName(d.location ?? '');
-  if (location) w.location = location;
+  if (d.location) w.locationId = d.location.id;
   if (isValidTime(d.endTime)) {
     w.endTime = d.endTime;
     if (d.endedAt !== undefined) w.endedAt = d.endedAt;
@@ -106,8 +113,8 @@ export function samePersisted(a: WorkoutData | null, b: WorkoutData | null): boo
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Turns a stored workout back into an editable draft. */
-export function toDraft(w: WorkoutData): WorkoutDraft {
+/** Turns a stored workout, and the location it points to, back into an editable draft. */
+export function toDraft(w: WorkoutData, location?: Location): WorkoutDraft {
   const draft: WorkoutDraft = {
     id: w.id,
     date: w.date,
@@ -116,7 +123,8 @@ export function toDraft(w: WorkoutData): WorkoutDraft {
     exercises: w.exercises.map(exerciseToDraft),
   };
   if (w.endedAt !== undefined) draft.endedAt = w.endedAt;
-  if (w.location) draft.location = w.location;
+  // Kept even if its record is somehow missing, so saving doesn't move the workout.
+  if (w.locationId) draft.location = location ?? { id: w.locationId, name: 'Unnamed location' };
   return draft;
 }
 

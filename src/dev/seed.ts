@@ -66,6 +66,7 @@ async function clearWorkouts(): Promise<void> {
   const db = await getDb();
   await db.clear('workouts');
   await db.clear('exerciseNames');
+  await db.clear('locations');
   console.info('Cleared; reload.');
 }
 

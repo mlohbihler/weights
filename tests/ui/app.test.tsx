@@ -41,13 +41,9 @@ describe('App', () => {
   });
 
   it('the workout list shows where each workout was done', async () => {
-    await saveWorkout(await getDb(), {
-      id: 'w',
-      date: '2026-11-27',
-      startTime: '18:00',
-      location: 'Home',
-      exercises: [],
-    });
+    const home = { id: 'h', name: 'Home' };
+    const w = { id: 'w', date: '2026-11-27', startTime: '18:00', locationId: 'h', exercises: [] };
+    await saveWorkout(await getDb(), w, 1, home);
     render(<App />);
     const card = await screen.findByRole('link', { name: /Home/ });
     expect(card.querySelector('.card-day')?.textContent).toMatch(/27.* · Home$/);
