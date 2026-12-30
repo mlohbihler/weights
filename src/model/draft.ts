@@ -67,6 +67,11 @@ export interface CardioExerciseDraft {
   name: string;
   type: 'cardio';
   metric: CardioMetric;
+  /**
+   * The rows were filled in from last time (see prefillCardio) and not confirmed yet, by Done
+   * or by changing something. Until then they count as nothing entered and aren't saved.
+   */
+  prefilled?: boolean;
   intervals: IntervalDraft[];
 }
 

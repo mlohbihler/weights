@@ -70,7 +70,8 @@ function persistExercise(e: ExerciseDraft): Exercise | null {
       .filter(notNull);
     return { id: e.id, name, type: 'hiit', measure: e.measure, sets };
   }
-  const intervals = e.intervals.map(persistInterval).filter(notNull);
+  // Rows filled in from last time weren't necessarily done.
+  const intervals = (e.prefilled ? [] : e.intervals).map(persistInterval).filter(notNull);
   return { id: e.id, name, type: 'cardio', metric: e.metric, intervals };
 }
 

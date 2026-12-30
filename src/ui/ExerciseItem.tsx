@@ -95,7 +95,10 @@ export function ExerciseItem({ editor, exercise, names, reloadNames }: Props) {
     if (!found) return;
     editor.update(() => found.draft);
     const name = found.existing.name.trim();
-    if (found.merged) showToast(`Moved the sets to ${name}, already in this workout`);
+    if (found.merged)
+      showToast(
+        `Moved the ${found.existing.type === 'hiit' ? 'intervals' : 'sets'} to ${name}, already in this workout`,
+      );
     else if (!found.removed) showToast(`${name} is already in this workout`);
     scrollToExercise(found.existing.id);
   };

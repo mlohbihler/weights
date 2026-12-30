@@ -346,11 +346,11 @@ describe('a new workout', () => {
     unmount();
   });
 
-  it('with only cardio copies, the hint says to fill in an interval', async () => {
+  it('with only cardio copies, the hint says to fill in a time and level', async () => {
     await saveWorkout(await getDb(), { ...last, exercises: last.exercises.slice(1, 2) });
     navigate('/workout/new', { replace: true });
     const { unmount } = render(<Routed />);
-    expect(await screen.findByText('Fill in an interval to begin the workout.')).toBeTruthy();
+    expect(await screen.findByText('Fill in a time and level to begin the workout.')).toBeTruthy();
     unmount();
   });
 });

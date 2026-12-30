@@ -1,3 +1,6 @@
+import { useEffect } from 'preact/hooks';
+import { getDb } from '../db/instance';
+import { findLastCardio } from '../db/workouts';
 import type { CardioExerciseDraft } from '../model/draft';
 import {
   addInterval,
@@ -6,11 +9,13 @@ import {
   isFresh,
   mapCardioExercise,
   openExercise,
+  prefillCardio,
   removeExercise,
   removeInterval,
 } from '../model/edit';
 import { formatDuration, parseAmount, parseDuration } from '../model/parse';
 import type { ExerciseName } from '../model/types';
+import { nameKey } from '../model/validate';
 import type { Editor } from '../state/editor';
 import { ClosedExercise } from './ClosedExercise';
 import { Combobox } from './Combobox';
@@ -18,6 +23,9 @@ import { focusLater } from './ExerciseCard';
 import { Icon } from './Icon';
 import { showToast } from './toastStore';
 import { TypeToggle } from './TypeToggle';
+
+/** Wait this long after the name stops changing before looking up last time's values. */
+const LOOKUP_DELAY_MS = 400;
 
 interface Props {
   editor: Editor;
@@ -41,6 +49,35 @@ export function CardioCard({
   onCommitName,
 }: Props) {
   const total = ex.intervals.reduce((sum, i) => sum + (parseDuration(i.duration) ?? 0), 0);
+
+  // Opened with nothing entered: fill in last time's rows. Looked up again if the name,
+  // location or time changes, but not when the user clears the fields.
+  const { id: workoutId, date, startTime, location } = editor.draft.value;
+  const locationId = location?.id ?? '';
+  const key = nameKey(ex.name);
+  useEffect(() => {
+    if (ex.closed || !isFresh(ex)) return;
+    let live = true;
+    const typing = document.activeElement?.classList.contains('exercise-name');
+    const timer = setTimeout(
+      () => {
+        const last = key
+          ? getDb().then((db) => findLastCardio(db, key, [date, startTime, workoutId], locationId))
+          : Promise.resolve(undefined);
+        last
+          .then((rows) => {
+            if (live)
+              editor.update((d) => mapCardioExercise(d, ex.id, (e) => prefillCardio(e, rows)));
+          })
+          .catch((e: unknown) => console.error('Last cardio lookup failed', e));
+      },
+      typing ? LOOKUP_DELAY_MS : 0,
+    );
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [ex.closed, key, locationId, date, startTime, workoutId, editor, ex.id]);
 
   function remove() {
     const { draft, restore } = removeExercise(editor.draft.value, ex.id);
@@ -142,8 +179,9 @@ export function CardioCard({
                     onBlur={(e) => {
                       // Show what was understood: "90" or "1.30" becomes "1:30".
                       const seconds = parseDuration(e.currentTarget.value);
-                      if (seconds !== null) {
-                        const formatted = formatDuration(seconds);
+                      const formatted = seconds === null ? iv.duration : formatDuration(seconds);
+                      // Only a change counts as an entry, not passing through the field.
+                      if (formatted !== iv.duration) {
                         editor.update((d) => editInterval(d, ex.id, iv.id, 'duration', formatted));
                       }
                     }}
@@ -187,6 +225,7 @@ export function CardioCard({
           </div>
         </li>
       </ol>
+      {ex.prefilled && <p class="hint">From last time. Tap Done or change it to save it.</p>}
       {total > 0 && <p class="hint total">Total {formatDuration(total)}</p>}
 
       <div class="card-actions">

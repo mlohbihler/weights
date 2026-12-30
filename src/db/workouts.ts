@@ -1,5 +1,12 @@
 import type { LastUse } from '../model/defaults';
-import type { Location, Unit, WeightExercise, Workout, WorkoutData } from '../model/types';
+import type {
+  Interval,
+  Location,
+  Unit,
+  WeightExercise,
+  Workout,
+  WorkoutData,
+} from '../model/types';
 import { nameKey } from '../model/validate';
 import { applyNameChanges } from './names';
 import type { Db, WorkoutOrderKey } from './schema';
@@ -224,6 +231,34 @@ export async function findLastLevel(
       if (e.type === 'hiit' && nameKey(e.name) === key && e.sets[0]) found = e.sets[0].level;
     }
     if (found === undefined) cursor = await cursor.continue();
+  }
+  await tx.done;
+  return found;
+}
+
+/**
+ * A cardio exercise's rows (its set, then any drops) in the most recent workout before
+ * `before` at the location that has some, matched by name. Undefined if there is none.
+ */
+export async function findLastCardio(
+  db: Db,
+  name: string,
+  before: WorkoutOrderKey,
+  locationId = '',
+): Promise<Interval[] | undefined> {
+  const key = nameKey(name);
+  const tx = db.transaction('workouts');
+  let cursor = await tx.store
+    .index('order')
+    .openCursor(IDBKeyRange.upperBound(before, true), 'prev');
+  let found: Interval[] | undefined;
+  while (cursor && !found) {
+    for (const e of isAt(cursor.value, locationId) ? cursor.value.exercises : []) {
+      if (e.type === 'cardio' && nameKey(e.name) === key && e.intervals.length > 0) {
+        found = e.intervals;
+      }
+    }
+    if (!found) cursor = await cursor.continue();
   }
   await tx.done;
   return found;

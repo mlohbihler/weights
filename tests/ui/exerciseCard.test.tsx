@@ -6,7 +6,7 @@ import { getDb } from '../../src/db/instance';
 import { saveWorkout } from '../../src/db/workouts';
 import { newCardioExercise, newWeightExercise, type WorkoutDraft } from '../../src/model/draft';
 import type { ExerciseName, HiitMeasure } from '../../src/model/types';
-import { toDraft } from '../../src/model/validate';
+import { toDraft, toPersistable } from '../../src/model/validate';
 import { createEditor, type Editor } from '../../src/state/editor';
 import { DEFAULT_SETTINGS, settings } from '../../src/state/settings';
 import { ExerciseItem } from '../../src/ui/ExerciseItem';
@@ -499,33 +499,34 @@ describe('HIIT', () => {
     exercises: [{ id: 'e', name: 'Rower', type: 'hiit', measure, typeChosen: true, sets: [] }],
   });
 
-  it('sets are a time at a level; the next set starts with the same', async () => {
+  it('intervals are a time at a level; the next one starts with the same', async () => {
     editor = createEditor(await getDb(), hiit(), { existing: false });
     render(<Harness editor={editor} />);
     const card = () => screen.getByRole('region', { name: 'Rower' });
-    await userEvent.click(within(card()).getByRole('button', { name: 'Start set 1' }));
+    await userEvent.click(within(card()).getByRole('button', { name: 'Start interval 1' }));
     // Digits are seconds, shown as m:ss once the field is left.
-    await userEvent.type(await within(card()).findByLabelText('Set 1 time'), '130');
+    await userEvent.type(await within(card()).findByLabelText('Interval 1 time'), '130');
     await userEvent.tab();
-    expect(within(card()).queryByLabelText('Set 1 distance')).toBeNull();
+    expect(within(card()).queryByLabelText('Interval 1 distance')).toBeNull();
     // Time or distance is fixed once there's a set.
     expect(within(card()).getByRole('combobox', { name: 'Time or distance' })).toHaveProperty(
       'disabled',
       true,
     );
-    await userEvent.click(within(card()).getByRole('button', { name: 'Set 1: 1 level more' }));
-    expect(within(card()).getByLabelText('Set 1 time')).toHaveProperty('value', '2:10');
-    expect(within(card()).getByLabelText('Set 1 level')).toHaveProperty('value', '1');
+    await userEvent.click(within(card()).getByRole('button', { name: 'Interval 1: 1 level more' }));
+    expect(within(card()).getByLabelText('Interval 1 time')).toHaveProperty('value', '2:10');
+    expect(within(card()).getByLabelText('Interval 1 level')).toHaveProperty('value', '1');
     // No drops in HIIT.
     expect(within(card()).queryByRole('button', { name: '+ drop' })).toBeNull();
 
-    await userEvent.click(within(card()).getByRole('button', { name: 'End set 1' }));
+    await userEvent.click(within(card()).getByRole('button', { name: 'End interval 1' }));
     expect(
-      within(card()).getByRole('button', { name: 'Edit set 1: 2:10 at level 1' }),
+      within(card()).getByRole('button', { name: 'Edit interval 1: 2:10 at level 1' }),
     ).toBeTruthy();
-    await userEvent.click(within(card()).getByRole('button', { name: /^Start set 2/ }));
-    expect(await within(card()).findByLabelText('Set 2 time')).toHaveProperty('value', '2:10');
-    expect(within(card()).getByLabelText('Set 2 level')).toHaveProperty('value', '1');
+    expect(card().textContent).not.toMatch(/\bsets?\b/i);
+    await userEvent.click(within(card()).getByRole('button', { name: /^Start interval 2/ }));
+    expect(await within(card()).findByLabelText('Interval 2 time')).toHaveProperty('value', '2:10');
+    expect(within(card()).getByLabelText('Interval 2 level')).toHaveProperty('value', '1');
   });
 
   it('picking distance makes the sets a distance, with no unit', async () => {
@@ -536,17 +537,17 @@ describe('HIIT', () => {
       within(card()).getByRole('combobox', { name: 'Time or distance' }),
       'distance',
     );
-    await userEvent.click(within(card()).getByRole('button', { name: 'Start set 1' }));
-    await userEvent.type(await within(card()).findByLabelText('Set 1 distance'), '500');
-    expect(within(card()).queryByLabelText('Set 1 time')).toBeNull();
-    await userEvent.type(within(card()).getByLabelText('Set 1 level'), '10');
-    await userEvent.click(within(card()).getByRole('button', { name: 'End set 1' }));
+    await userEvent.click(within(card()).getByRole('button', { name: 'Start interval 1' }));
+    await userEvent.type(await within(card()).findByLabelText('Interval 1 distance'), '500');
+    expect(within(card()).queryByLabelText('Interval 1 time')).toBeNull();
+    await userEvent.type(within(card()).getByLabelText('Interval 1 level'), '10');
+    await userEvent.click(within(card()).getByRole('button', { name: 'End interval 1' }));
     await userEvent.click(within(card()).getByRole('button', { name: 'Done' }));
     expect(within(card()).getByRole('button', { name: /^Rower/ }).textContent).toBe(
-      'Rower1 setEdit',
+      'Rower1 intervalEdit',
     );
     expect(
-      within(card()).getByRole('button', { name: 'Edit set 1: 500 at level 10' }),
+      within(card()).getByRole('button', { name: 'Edit interval 1: 500 at level 10' }),
     ).toBeTruthy();
   });
 
@@ -559,10 +560,10 @@ describe('HIIT', () => {
     editor = createEditor(await getDb(), d, { existing: false });
     render(<Harness editor={editor} />);
     await userEvent.click(
-      screen.getByRole('button', { name: 'Edit set 1: 2:10 · 450 at level 8' }),
+      screen.getByRole('button', { name: 'Edit interval 1: 2:10 · 450 at level 8' }),
     );
-    expect(await screen.findByLabelText('Set 1 time')).toHaveProperty('value', '2:10');
-    expect(screen.getByLabelText('Set 1 distance')).toHaveProperty('value', '450');
+    expect(await screen.findByLabelText('Interval 1 time')).toHaveProperty('value', '2:10');
+    expect(screen.getByLabelText('Interval 1 distance')).toHaveProperty('value', '450');
   });
 
   it('an unstarted one shows the level it started at last time, and starts there', async () => {
@@ -589,8 +590,8 @@ describe('HIIT', () => {
     expect(await screen.findByText('Last level 8')).toBeTruthy();
     expect(screen.queryByText(/^Max /)).toBeNull();
     // The first set starts at that level.
-    await userEvent.click(screen.getByRole('button', { name: 'Start set 1' }));
-    expect(await screen.findByLabelText('Set 1 level')).toHaveProperty('value', '8');
+    await userEvent.click(screen.getByRole('button', { name: 'Start interval 1' }));
+    expect(await screen.findByLabelText('Interval 1 level')).toHaveProperty('value', '8');
   });
 
   it('can be picked with the type toggle', async () => {
@@ -639,6 +640,102 @@ describe('cardio', () => {
 
     await userEvent.click(within(card()).getByRole('button', { name: 'Done' }));
     expect(card().textContent).toBe('Bike5:00Edit3:00 at level 102:00 at level 10');
+  });
+
+  describe('done before', () => {
+    const HINT = /From last time/;
+    const bike = (value: number) => ({
+      id: 'b',
+      name: 'Bike',
+      type: 'cardio' as const,
+      metric: 'level' as const,
+      intervals: [
+        { seconds: 600, value },
+        { seconds: 300, value: value - 2 },
+      ],
+    });
+    const gym = { id: 'g', name: 'Gym' };
+    const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
+    /** What would be saved for the exercise. */
+    const saved = () => {
+      const e = toPersistable(editor.draft.value, { allowEmpty: true })?.exercises[0];
+      return e?.type === 'cardio' ? e.intervals : undefined;
+    };
+
+    async function open(name = 'Bike') {
+      const db = await getDb();
+      const at = { startTime: '18:00', exercises: [bike(10)] };
+      await saveWorkout(db, { ...at, id: 'old', date: '2026-11-20' });
+      await saveWorkout(
+        db,
+        { ...at, id: 'gym', date: '2026-11-25', locationId: 'g', exercises: [bike(6)] },
+        1,
+        gym,
+      );
+      editor = createEditor(
+        db,
+        {
+          id: 'w',
+          date: '2026-11-27',
+          startTime: '18:00',
+          endTime: '',
+          exercises: [{ ...newCardioExercise(name), id: 'c', typeChosen: true, planned: true }],
+        },
+        { existing: false },
+      );
+      render(<Harness editor={editor} />);
+    }
+
+    it('starts with the values from last time there, saved once Done is tapped', async () => {
+      await open();
+      await screen.findByText(HINT);
+      expect(field('Duration').value).toBe('10:00');
+      expect(field('Level').value).toBe('10');
+      expect(field('Drop 1 duration').value).toBe('5:00');
+      expect(field('Drop 1 level').value).toBe('8');
+      // Neither opening it nor passing through a field is an entry.
+      await userEvent.click(field('Duration'));
+      await userEvent.tab();
+      expect(saved()).toEqual([]);
+
+      // Another location has its own.
+      editor.update((d) => ({ ...d, location: gym }));
+      await waitFor(() => expect(field('Level').value).toBe('6'));
+      editor.update((d) => ({ ...d, location: { id: 'new', name: 'New' } }));
+      await waitFor(() => expect(field('Level').value).toBe(''));
+      expect(screen.queryByText(HINT)).toBeNull();
+      editor.update((d) => ({ ...d, location: gym }));
+      await waitFor(() => expect(field('Level').value).toBe('6'));
+
+      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+      expect(saved()).toEqual(bike(6).intervals);
+    });
+
+    it('changing a value keeps the rest, and clearing them all stays clear', async () => {
+      await open();
+      await screen.findByText(HINT);
+      await userEvent.clear(field('Level'));
+      await userEvent.type(field('Level'), '12');
+      expect(screen.queryByText(HINT)).toBeNull();
+      expect(saved()).toEqual([
+        { seconds: 600, value: 12 },
+        { seconds: 300, value: 8 },
+      ]);
+      for (const f of ['Duration', 'Level', 'Drop 1 duration', 'Drop 1 level']) {
+        await userEvent.clear(field(f));
+      }
+      await new Promise((r) => setTimeout(r, 100));
+      expect(field('Duration').value).toBe('');
+      expect(saved()).toEqual([]);
+    });
+
+    it('fills in once a new exercise is named', async () => {
+      await open('');
+      await userEvent.type(screen.getByRole('combobox', { name: 'Exercise name' }), 'bike');
+      await screen.findByText(HINT, {}, { timeout: 2000 });
+      expect(field('Level').value).toBe('10');
+      expect(document.activeElement?.className).toContain('exercise-name');
+    });
   });
 });
 

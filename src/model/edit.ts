@@ -13,8 +13,8 @@ import type {
   WeightExerciseDraft,
   WorkoutDraft,
 } from './draft';
-import { parseAmount, parseDuration, parseHiitEffort, parseReps } from './parse';
-import type { ExerciseType, HiitMeasure, Unit } from './types';
+import { formatDuration, parseAmount, parseDuration, parseHiitEffort, parseReps } from './parse';
+import type { ExerciseType, HiitMeasure, Interval, Unit } from './types';
 import { nameKey } from './validate';
 import {
   copyExercisesFrom,
@@ -270,12 +270,49 @@ export function mapCardioExercise(
   return mapExercise(d, exerciseId, (e) => (e.type === 'cardio' ? fn(e) : e));
 }
 
+/** Like mapCardioExercise, for changes the user makes: rows filled in from last time now count. */
+function enterCardio(
+  d: WorkoutDraft,
+  exerciseId: string,
+  fn: (e: CardioExerciseDraft) => CardioExerciseDraft,
+): WorkoutDraft {
+  return mapCardioExercise(d, exerciseId, (e) => fn(confirmed(e)));
+}
+
+function confirmed(e: CardioExerciseDraft): CardioExerciseDraft {
+  if (!e.prefilled) return e;
+  const next = { ...e };
+  delete next.prefilled;
+  return next;
+}
+
+/**
+ * Fills a cardio exercise nothing has been entered into with `last`, its rows last time
+ * (from findLastCardio), marked `prefilled`. With no last time, takes back an earlier fill,
+ * which was for another name or location.
+ */
+export function prefillCardio(
+  e: CardioExerciseDraft,
+  last: readonly Interval[] | undefined,
+): CardioExerciseDraft {
+  if (e.closed || !isFresh(e)) return e;
+  if (last?.length) {
+    const intervals = last.map((r, i) => {
+      const row = newInterval(formatDuration(r.seconds), String(r.value));
+      // Same ids where there are rows already, so a field being used keeps its focus.
+      return { ...row, id: e.intervals[i]?.id ?? row.id };
+    });
+    return { ...e, prefilled: true, intervals };
+  }
+  return e.prefilled ? { ...confirmed(e), intervals: [newInterval()] } : e;
+}
+
 /**
  * + drop on a cardio exercise: adds a row (cardio is one set, its rows a time at a level
  * and then drops), with the level of the row above filled in.
  */
 export function addInterval(d: WorkoutDraft, exerciseId: string): WorkoutDraft {
-  return mapCardioExercise(d, exerciseId, (e) => ({
+  return enterCardio(d, exerciseId, (e) => ({
     ...e,
     intervals: [...e.intervals, newInterval('', e.intervals[e.intervals.length - 1]?.value ?? '')],
   }));
@@ -288,7 +325,7 @@ export function editInterval(
   field: 'duration' | 'value',
   value: string,
 ): WorkoutDraft {
-  return mapCardioExercise(d, exerciseId, (e) => ({
+  return enterCardio(d, exerciseId, (e) => ({
     ...e,
     intervals: e.intervals.map((i): IntervalDraft =>
       i.id === intervalId ? { ...i, [field]: value } : i,
@@ -303,7 +340,7 @@ export function removeInterval(d: WorkoutDraft, exerciseId: string, intervalId: 
   const removed = exercise.intervals[index];
   if (!removed) return { draft: d, restore: (c) => c };
   return {
-    draft: mapCardioExercise(d, exerciseId, (e) => ({
+    draft: enterCardio(d, exerciseId, (e) => ({
       ...e,
       intervals: e.intervals.filter((i) => i.id !== intervalId),
     })),
@@ -319,11 +356,11 @@ export function removeInterval(d: WorkoutDraft, exerciseId: string, intervalId: 
   };
 }
 
-/** Nothing has been entered into the exercise's sets or intervals yet. */
+/** Nothing has been entered into the exercise's sets or intervals yet (see `prefilled`). */
 export function isFresh(e: ExerciseDraft): boolean {
   return e.type !== 'cardio'
     ? e.sets.length === 0
-    : e.intervals.every((i) => !i.duration.trim() && !i.value.trim());
+    : e.prefilled === true || e.intervals.every((i) => !i.duration.trim() && !i.value.trim());
 }
 
 /** A copy from the last workout that nothing has been entered into yet (see `planned`). */
@@ -425,6 +462,7 @@ export function finishSet(
 
 /**
  * Done: closes an exercise to a compact summary and finishes its latest set (finishSet).
+ * Cardio rows filled in from last time count from here on, being done as they were.
  * Rows that can't be saved (a started set missing reps or weight, a blank interval) are
  * dropped.
  */
@@ -433,7 +471,7 @@ export function closeExercise(d: WorkoutDraft, exerciseId: string, now: number):
     if (e.type === 'cardio') {
       // Only rows that can be saved (a time and a level), as unfinished sets go for weights.
       return {
-        ...e,
+        ...confirmed(e),
         closed: true,
         intervals: e.intervals.filter(
           (i) => parseDuration(i.duration) !== null && parseAmount(i.value) !== null,

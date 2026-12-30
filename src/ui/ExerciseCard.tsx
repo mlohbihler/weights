@@ -265,7 +265,11 @@ export function ExerciseCard({
     return (
       <ClosedExercise
         name={ex.name}
-        summary={unstarted ? undefined : `${ex.sets.length} set${ex.sets.length === 1 ? '' : 's'}`}
+        summary={
+          unstarted
+            ? undefined
+            : `${ex.sets.length} ${setWord(ex)}${ex.sets.length === 1 ? '' : 's'}`
+        }
         onRemove={unstarted ? remove : undefined}
         onOpen={() => {
           editor.update((d) => openExercise(d, ex.id));
@@ -414,11 +418,11 @@ export function ExerciseCard({
               editor.update((d) => endLatestSet(d, ex.id, Date.now()));
             }}
           >
-            End set {ex.sets.length}
+            End {setWord(ex)} {ex.sets.length}
           </button>
         ) : (
           <button type="button" class="button start-set" onClick={() => void startNewSet()}>
-            Start set {ex.sets.length + 1}
+            Start {setWord(ex)} {ex.sets.length + 1}
             {restSince !== undefined && <RestTimer since={restSince} />}
           </button>
         )}
@@ -466,7 +470,10 @@ function SetRow(props: SetRowProps) {
   function removeThisSet() {
     const { draft, restore } = removeSet(editor.draft.value, ex.id, set.id);
     editor.update(() => draft);
-    showToast(`Removed set ${index + 1}`, { label: 'Undo', run: () => editor.update(restore) });
+    showToast(`Removed ${setWord(ex)} ${index + 1}`, {
+      label: 'Undo',
+      run: () => editor.update(restore),
+    });
   }
 
   function removeDrop(segmentId: string) {
@@ -509,7 +516,7 @@ function SetRow(props: SetRowProps) {
 
   const stepSize = ex.type === 'weights' ? settings.value.weightStep[ex.unit] : 1;
 
-  const label = `Set ${index + 1}`;
+  const label = setLabel(ex, index);
 
   return (
     <li
@@ -527,7 +534,10 @@ function SetRow(props: SetRowProps) {
         onClick={(e) => {
           // Keyboard (Enter/Space) opens the menu; a tap only explains how.
           if (e.detail === 0) setMenuOpen(true);
-          else showToast('Press and hold a set for more options');
+          else
+            showToast(
+              `Press and hold ${ex.type === 'hiit' ? 'an interval' : 'a set'} for more options`,
+            );
         }}
       >
         {index + 1}
@@ -670,7 +680,12 @@ function SetRow(props: SetRowProps) {
           <p class="set-details">
             Started {clockTime(set.startedAt)}
             {set.endedAt !== undefined && <> · Entered {clockTime(set.endedAt)}</>}
-            {timing.durationMs !== undefined && <> · Set {formatMs(timing.durationMs)}</>}
+            {timing.durationMs !== undefined && (
+              <>
+                {' '}
+                · {ex.type === 'hiit' ? 'Interval' : 'Set'} {formatMs(timing.durationMs)}
+              </>
+            )}
             {timing.restMs !== undefined && <> · Rest {formatMs(timing.restMs)}</>}
           </p>
         )}
@@ -768,6 +783,11 @@ function setText(set: SetDraft, ex: SetExerciseDraft): string {
   return `${parts} ${ex.unit}`;
 }
 
+/** What a set is called on screen: HIIT's are intervals. */
+const setWord = (ex: SetExerciseDraft) => (ex.type === 'hiit' ? 'interval' : 'set');
+const setLabel = (ex: SetExerciseDraft, index: number) =>
+  `${ex.type === 'hiit' ? 'Interval' : 'Set'} ${index + 1}`;
+
 /** The accessible name of a set's first field: reps, or a HIIT set's time or distance. */
 const firstFieldName = (ex: SetExerciseDraft) => (ex.type === 'hiit' ? ex.measure : 'reps');
 
@@ -787,7 +807,7 @@ function HiitSegment(props: {
   onStepLevel: (fallback: string, direction: -1 | 1) => void;
 }) {
   const { editor, exerciseId, measure, setId, segment: g, index, previous } = props;
-  const what = `Set ${index + 1}`;
+  const what = `Interval ${index + 1}`;
   const levelFallback = previous?.weight ?? '';
   const set = (field: 'reps' | 'distance', value: string) =>
     editor.update((d) => editSegment(d, exerciseId, setId, g.id, field, value, Date.now()));
@@ -869,7 +889,7 @@ function EditSetButton({
       type="button"
       class="set-edit"
       data-long-press
-      aria-label={`Edit set ${index + 1}: ${setText(set, exercise)}`}
+      aria-label={`Edit ${setWord(exercise)} ${index + 1}: ${setText(set, exercise)}`}
       onClick={(e) => onEdit(e.detail === 0)}
     >
       <SetLines set={set} exercise={exercise} />
@@ -880,7 +900,7 @@ function EditSetButton({
 /** After opening a set from the keyboard, put the cursor in its first field (reps). */
 function focusSetReps(ex: SetExerciseDraft, index: number) {
   focusLater(
-    `[data-exercise-id="${ex.id}"] input[aria-label="Set ${index + 1} ${firstFieldName(ex)}"]`,
+    `[data-exercise-id="${ex.id}"] input[aria-label="${setLabel(ex, index)} ${firstFieldName(ex)}"]`,
   );
 }
 
